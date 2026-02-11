@@ -1,0 +1,199 @@
+---
+title: "Ravanilla et al. (2022)"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+toc: yes
+bibliography: ref_replication_papers.bib
+link-citations: yes
+---
+
+\newcommand{\red}[1]{\textcolor{red}{#1}}
+\newcommand{\blue}[1]{\textcolor{blue}{#1}}
+
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+knitr::opts_knit$set(root.dir = dirname(dirname(getwd())))
+```
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+set.seed(1346)
+source("code/supp_functions.R")
+source("code/supp_bacon.R")
+```
+
+```{r include = FALSE}
+knitr::opts_chunk$set(echo=FALSE)
+```
+
+## A First Look at Data
+
+The paper investigates the effects of mayors from independent or minority parties on the execution of President Rodrigo Duterte's War on Drugs, using Filipino municipality-year level panel data before and after Duterte's first day of office. One of the main findings of this paper is that ``in municipalities with an outsider mayor, there are about 40% more drug-related crimes reported during the postperiod than those with insider mayoralties" (p1048-1049, Table 3).
+
+\textbf{Model.} We focus on \textbf{Model 1 of Table 3} in the paper. The authors use a two-way fixed effects (TWFE) model and report robust standard errors clustered at the municipality level. 
+
+```{=latex}
+\begin{table}[!ht]
+    \centering
+    \caption{Replication Summary}
+    \begin{tabular}{ll}
+    \hline\hline
+        Unit of analysis & Municipality $\times$ period \\ 
+        Treatment & Outsider mayors after Duterte's first day in office \\ 
+        Outcome & Drug-related blotter reports \\ 
+        Treatment type & Classic \\ 
+        Outcome type & Continous \\ 
+        Fixed Effects & Unit+Time \\ \hline
+    \end{tabular}
+\end{table}
+```
+
+
+\textbf{Plotting treatment status.} First, we plot the treatment status in the data. In the figure below, each column represents a time period and each row represents a unit (a municipality).
+
+
+```{r, ravanilla1, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+#Model 3, Table 2
+df <- readRDS("rawdata//Ravanilla_2022_JOP.rds")
+
+y <- "drug_related_pcap"
+d <- "interaction"
+unit <- "municipality"
+time <- "postduterte"
+f <- c("municipality", "postduterte")
+clust <- "municipality" 
+controls <- c()
+#View the outcome
+p.treatment <- panelview(Y=y, D=d, X=controls, index = f, data = df, xlab = "Time Period", ylab = "Unit",axis.lab = c("time"), display.all = TRUE,gridOff = TRUE, by.timing = TRUE, cex.legend=5, cex.axis= 5, cex.main = 10, cex.lab = 5, axis.adjust = TRUE)
+```
+
+\textbf{Plotting the outcome variable} We plot the trajectory of the outcome variable for each municipality. The observations under treated status are marked in blue.
+
+```{r,ravanilla2, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=6, fig.align='center',cache=TRUE}
+#View the outcome
+p.outcome <- panelview(Y=y, D=d, index=f, data=df, type="outcome", main="", 
+                  ylab="Drug-related blotter reports", by.group=FALSE,
+                  cex.legend=3, cex.lab=3, cex.main.sub = 6)
+```
+
+
+## Point Estimates
+
+We first present the regression result following the authors' original specification. We then drop the always-treated units (there is none in this data) and apply two estimators: TWFE and the imputation method (FEct). The point estimates and their 95\% confidence intervals (CIs) are shown in the figure below. Throughout the analysis, we use blue and black bars to represent CIs based on cluster-robust SEs and cluster-bootstrapped CIs, respectively.
+
+\textit{Original Results}
+
+```{r,ravanilla3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=6, fig.align='center', cache=TRUE,echo=TRUE}
+sol <- feols(drug_related_pcap~interaction|municipality+postduterte,data = df,cluster = "municipality")
+summary(sol)
+```
+
+```{r,ravanilla3.output,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=FALSE}
+est <- sol$coeftable[1,]
+est.out <- matrix(NA,nrow=1,ncol = 7)
+est.out[1,1] <- est[1]
+est.out[1,2] <- est[2]
+est.out[1,3] <- est[1] - 1.96*est[2]
+est.out[1,4] <- est[1] + 1.96*est[2]
+est.out[1,5] <- est.out[1,6] <- est.out[1,7] <- NA
+colnames(est.out) <- c("estimate","se","lb","ub","se.boot","lb.boot","ub.boot")
+report.est <- est.out
+```
+
+
+```{r,ravanilla.pre.process,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', results='hide'}
+data.use <- data.preprocess(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,ravanilla.point.twfe1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est <- twfe.point.coef(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,ravanilla.point.twfe2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.2 <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,ravanilla.point.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f)
+fect.point.est <- fect.point.est$point
+```
+
+```{r,ravanilla.point.compare,warning=FALSE,  message=FALSE, fig.height=3, fig.width=6, fig.align='center'}
+output_list <- list(est.out, twfe.point.est,twfe.point.est.2,fect.point.est)
+name_list <- c("Reported","Replicated","TWFE","FEct")
+g <- point_compare(output_list,name_list, ylim = c(-1.5,1.5), xlim = c(0.5,4.5))
+```
+
+```{r,ravanilla.point.compare.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+tosave <- g[['data']]
+save(tosave,file = "./output//estimates//ravanilla.RData")
+```
+
+As this data poses a classic difference-in-differences pattern. The TWFE and FEct estimator give the same result. The estimated ATT are statistically significant when cluster-robust SEs or cluster-bootstrap SEs are being used.
+
+
+## Dynamic Treatment Effects
+
+```{r,ravanilla.dynamic.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.result <- fect.coef(data = data.use, Y=y,D=d,X = controls, index = f)
+```
+
+```{r,ravanilla.dynamic.plot,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+xlim <- c(0,1)
+ylim <- c(-1.5,1.5)
+p.fect <- get_plot(fect.result$dynamic,xlim = xlim,ylim = ylim,main = "FEct")
+```
+
+```{r,ravanilla.dynamic.plot2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+p.fect
+g.fect <- plot(fect.result$out,stats = "none",ylim = c(-1.5,1.5), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5)
+```
+
+```{r,ravanilla.dynamic.plot3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+g.fect <- plot(fect.result$out,stats = "none",ylim = c(-1.5,1.5), ylab = "Coefficients and 95% CI", cex.main = 0.1,main ="")
+```
+
+
+```{r,ravanilla.dynamic.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+index <- "ravanilla"
+size <- 5
+try(ggsave(p.treatment,filename = paste0("graphs/panelview_treatment/",index,"_pv_tr.png"),width = size,height = size),silent = T)
+try(ggsave(p.outcome,filename = paste0("graphs/panelview_outcome/",index,"_pv_outcome.png"),width = size,height = size),silent = T)
+try(ggsave(p.twfe,filename = paste0("graphs/twfe/",index,"_twfe.png"),width = size,height = size),silent = T)
+try(ggsave(p.fect,filename = paste0("graphs/fect/",index,"_fect.png"),width = size,height = size),silent = T)
+try(ggsave(g.fect,filename = paste0("graphs/fect_entry/",index,"_fect_entry.png"),width = size,height = size),silent = T)
+try(ggsave(g.fect.exit,filename = paste0("graphs/fect_exit/",index,"_fect_exit.png"),width = size,height = size),silent = T)
+try(ggsave(g.placebo,filename = paste0("graphs/placebo/",index,"_placebo.png"),width = size,height = size),silent = T)
+try(ggsave(g.carryover,filename = paste0("graphs/carryover/",index,"_carryover.png"),width = size,height = size),silent = T)
+try(ggsave(p.balance,filename = paste0("graphs/fect_balance/",index,"_fect_balance.png"),width = size,height = size),silent = T)
+try(ggsave(p.pm,filename = paste0("graphs/panelmatch/",index,"_pm.png"),width = size,height = size),silent = T)
+
+try(ggsave(p.sa,filename = paste0("graphs/iw/",index,"_iw.png"),width = size,height = size),silent = T)
+try(ggsave(p.stack,filename = paste0("graphs/stack/",index,"_stack.png"),width = size,height = size),silent = T)
+try(ggsave(p.cs.1,filename = paste0("graphs/cs_notyet/",index,"_cs1.png"),width = size,height = size),silent = T)
+try(ggsave(p.cs.2,filename = paste0("graphs/cs_never/",index,"_cs2.png"),width = size,height = size),silent = T)
+try(ggsave(bacon_plot,filename = paste0("graphs/bacon/",index,"_bacon.png"),width = size,height = size),silent = T)
+```
+
+
+```{r,ravanilla.save4,warning=FALSE,  message=FALSE, cache=TRUE}
+df <- df[complete.cases(df[,c(d,f,y,controls)]),]
+unit.mean <- aggregate(df[,d], list(df[,unit]), FUN=mean) 
+n.unit <- dim(unit.mean)[1]
+n.control <- sum(unit.mean[,2]==0)
+n.always <- sum(unit.mean[,2]==1)
+n.obs <- dim(df)[1]
+obs.always <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==1),1]),])[1]
+obs.control <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==0),1]),])[1]
+
+output4 <-  c(n.unit,n.control,n.always,n.obs,obs.control,obs.always)
+names(output4) <- c("num.unit","unit.purecontrol","unit.always","num.obs","obs.purecontrol","obs.always")
+save(output4,file = "./output//estimates//ravanilla_4.RData")
+```
+
+## Summary
+
+Overall, the main result of the chosen model seems to be robust to bootstrapped SEs. Because there is one pre-treatment period, it is difficult for us to evaluate whether the parallel trends (PT) assumption is plausible.
+
+

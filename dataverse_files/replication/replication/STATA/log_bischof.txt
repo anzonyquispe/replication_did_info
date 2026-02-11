@@ -1,0 +1,2218 @@
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/log_bischof.txt
+  log type:  text
+ opened on:  10 Feb 2026, 15:36:39
+
+. do "C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/01_bischof.do"
+
+. /*==============================================================
+>   Replicacion: Bischof & Wagner (2019) AJPS
+>   Equivalente a: papers/Bischof_Wagner_2019.R
+> 
+>   Y:      polarization
+>   D:      rtreatment
+>   Unit:   country (string -> encode a numerico)
+>   Time:   year
+>   FE paper original: country + decade (decade ya existe en datos)
+>   FE replicacion:    country + year
+>   Cluster: country
+>   Controles: ninguno
+> 
+>   Paquetes necesarios:
+>     ssc install reghdfe
+>     ssc install ftools
+>     ssc install eventstudyinteract
+>     ssc install did_multiplegt_dyn
+>     ssc install csdid
+>     ssc install drdid
+>     ssc install did_imputation
+> ==============================================================*/
+. 
+. clear all
+
+. set more off
+
+. cap set maxvar 32000
+
+. 
+. * --- Instalar paquetes si no existen ---
+. cap which reghdfe
+
+. if _rc ssc install reghdfe
+
+. cap which ftools
+
+. if _rc ssc install ftools
+
+. cap which eventstudyinteract
+
+. if _rc ssc install eventstudyinteract
+
+. cap which did_multiplegt_dyn
+
+. if _rc ssc install did_multiplegt_dyn
+
+. cap which csdid
+
+. if _rc ssc install csdid
+
+. cap which drdid
+
+. if _rc ssc install drdid
+
+. cap which did_imputation
+
+. if _rc ssc install did_imputation
+
+. 
+. * --- Ruta base ---
+. global path "C:/Users/Usuario/Downloads/dataverse_files/replication/replication"
+
+. cd "$path"
+C:\Users\Usuario\Downloads\dataverse_files\replication\replication
+
+. 
+. 
+. *==============================================================
+. * 0. CARGAR Y PREPARAR DATOS
+. *==============================================================
+. 
+. use "STATA/data_bischof.dta", clear
+
+. 
+. * country es string, convertir a numerico
+. encode country, gen(unit_num)
+
+. drop country
+
+. 
+. * decade ya existe en los datos (valores 0, 1, 2...)
+. * year ya es numerico
+. 
+. * Variables principales
+. local Y "polarization"
+
+. local D "rtreatment"
+
+. 
+. di "=== DATOS CARGADOS ==="
+=== DATOS CARGADOS ===
+
+. describe
+
+Contains data from STATA/data_bischof.dta
+ Observations:           552                  
+    Variables:            11                  09 Feb 2026 22:51
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+year            double  %10.0g                
+decade          double  %10.0g                
+cltreat         double  %10.0g                
+polarization    double  %10.0g                
+rtreatment      double  %10.0g                
+gdpgrowth       double  %10.0g                
+lunemployment   double  %10.0g                
+lparpol         double  %10.0g                
+lenp            double  %10.0g                
+threshold       double  %10.0g                
+unit_num        long    %14.0g     unit_num   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Sorted by: 
+     Note: Dataset has changed since last saved.
+
+. summarize `Y' `D' year decade unit_num
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+polarization |        534    2.081923    .2200548   1.549259   2.793284
+  rtreatment |        552    .2898551    .4541065          0          1
+        year |        552    1997.763    12.32013       1973       2016
+      decade |        552    2.326087    1.274705          0          4
+    unit_num |        552    8.519928    4.822396          1         17
+
+. 
+. 
+. *==============================================================
+. * 1. TWFE REPORTADO (FE del paper: country + decade)
+. *    R: feols(polarization ~ rtreatment | country + decade, cluster = "country")
+. *==============================================================
+. 
+. reghdfe `Y' `D', absorb(unit_num decade) cluster(unit_num)
+(MWFE estimator converged in 5 iterations)
+
+HDFE Linear regression                            Number of obs   =        534
+Absorbing 2 HDFE groups                           F(   1,     16) =       4.34
+Statistics robust to heteroskedasticity           Prob > F        =     0.0537
+                                                  R-squared       =     0.6738
+                                                  Adj R-squared   =     0.6604
+                                                  Within R-sq.    =     0.0581
+Number of clusters (unit_num) =         17        Root MSE        =     0.1282
+
+                              (Std. err. adjusted for 17 clusters in unit_num)
+------------------------------------------------------------------------------
+             |               Robust
+polarization | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+  rtreatment |   .1161635   .0557759     2.08   0.054    -.0020762    .2344031
+       _cons |   2.047117   .0167119   122.49   0.000      2.01169    2.082545
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+    unit_num |        17          17           0    *|
+      decade |         5           1           4     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. * Guardar con scalar (sobrevive a preserve/restore y clear)
+. scalar rep_est = _b[`D']
+
+. scalar rep_se  = _se[`D']
+
+. 
+. di ""
+
+
+. di "=== 1. REPORTED TWFE ==="
+=== 1. REPORTED TWFE ===
+
+. di "Estimate: " rep_est
+Estimate: .11616346
+
+. di "SE:       " rep_se
+SE:       .0557759
+
+. 
+. 
+. *==============================================================
+. * 2. PREPROCESAMIENTO (equivalente a data.preprocess en R)
+. *==============================================================
+. 
+. * 2a. Eliminar always-treated
+. bysort unit_num: egen treat_mean = mean(`D')
+
+. tab treat_mean
+
+ treat_mean |      Freq.     Percent        Cum.
+------------+-----------------------------------
+          0 |        246       44.57       44.57
+   .1538462 |         13        2.36       46.92
+   .2702703 |         37        6.70       53.62
+   .3043478 |         23        4.17       57.79
+   .3409091 |         44        7.97       65.76
+   .4318182 |         44        7.97       73.73
+   .5681818 |         44        7.97       81.70
+   .7045454 |         44        7.97       89.67
+   .8863636 |         44        7.97       97.64
+   .9230769 |         13        2.36      100.00
+------------+-----------------------------------
+      Total |        552      100.00
+
+. count if treat_mean == 1
+  0
+
+. di "Obs always-treated a eliminar: " r(N)
+Obs always-treated a eliminar: 0
+
+. drop if treat_mean == 1
+(0 observations deleted)
+
+. drop treat_mean
+
+. 
+. * 2b. FirstTreat (primer periodo de tratamiento por unidad)
+. gen _ts = year if `D' == 1
+(392 missing values generated)
+
+. bysort unit_num: egen FirstTreat = min(_ts)
+(246 missing values generated)
+
+. replace FirstTreat = 0 if missing(FirstTreat)
+(246 real changes made)
+
+. drop _ts
+
+. 
+. * 2c. Time_to_Treatment
+. gen rel_time = year - FirstTreat if FirstTreat > 0
+(246 missing values generated)
+
+. 
+. * 2d. Indicador de unidad tratada
+. gen treat = (FirstTreat > 0)
+
+. 
+. * Verificar
+. tab FirstTreat treat, m
+
+           |         treat
+FirstTreat |         0          1 |     Total
+-----------+----------------------+----------
+         0 |       246          0 |       246 
+      1978 |         0         44 |        44 
+      1986 |         0         44 |        44 
+      1992 |         0         44 |        44 
+      1998 |         0         44 |        44 
+      2002 |         0         44 |        44 
+      2005 |         0         13 |        13 
+      2007 |         0         37 |        37 
+      2010 |         0         23 |        23 
+      2015 |         0         13 |        13 
+-----------+----------------------+----------
+     Total |       246        306 |       552 
+
+. di "Obs restantes: " _N
+Obs restantes: 552
+
+. 
+. 
+. *==============================================================
+. * 3. TWFE REPLICADO (sin always-treated, FE: unit + year)
+. *    R: twfe.point.coef()
+. *==============================================================
+. 
+. reghdfe `Y' `D', absorb(unit_num year) cluster(unit_num)
+(MWFE estimator converged in 6 iterations)
+
+HDFE Linear regression                            Number of obs   =        534
+Absorbing 2 HDFE groups                           F(   1,     16) =       4.03
+Statistics robust to heteroskedasticity           Prob > F        =     0.0618
+                                                  R-squared       =     0.6972
+                                                  Adj R-squared   =     0.6602
+                                                  Within R-sq.    =     0.0611
+Number of clusters (unit_num) =         17        Root MSE        =     0.1283
+
+                              (Std. err. adjusted for 17 clusters in unit_num)
+------------------------------------------------------------------------------
+             |               Robust
+polarization | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+  rtreatment |   .1174725   .0584883     2.01   0.062     -.006517    .2414621
+       _cons |   2.046725   .0175246   116.79   0.000     2.009575    2.083876
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+    unit_num |        17          17           0    *|
+        year |        42           1          41     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. scalar twfe_est = _b[`D']
+
+. scalar twfe_se  = _se[`D']
+
+. 
+. di ""
+
+
+. di "=== 3. TWFE REPLICADO ==="
+=== 3. TWFE REPLICADO ===
+
+. di "Estimate: " twfe_est
+Estimate: .11747253
+
+. di "SE:       " twfe_se
+SE:       .05848825
+
+. 
+. 
+. *==============================================================
+. * 4. SUN & ABRAHAM (Interaction Weighted)
+. *    R: sa.point.coef() -> feols(Y ~ sunab(FirstTreat, year, att=TRUE))
+. *    Stata: eventstudyinteract
+. *==============================================================
+. 
+. * Indicador de nunca tratado (control cohort)
+. gen never_treat = (FirstTreat == 0)
+
+. 
+. * Dummies de relative time (omitiendo -1)
+. * Usar rango COMPLETO (sin capar) para coincidir con sunab() de R
+. summ rel_time if treat == 1
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+    rel_time |        306    .9084967    14.42737        -29         38
+
+. local tmin = r(min)
+
+. local tmax = r(max)
+
+. 
+. * Generar dummies
+. local relvars ""
+
+. forvalues k = `tmin'/`tmax' {
+  2.     if `k' != -1 {
+  3.         gen _rt`=`k'+100' = (rel_time == `k')
+  4.         replace _rt`=`k'+100' = 0 if missing(_rt`=`k'+100')
+  5.         local relvars "`relvars' _rt`=`k'+100'"
+  6.     }
+  7. }
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+
+. 
+. * Lista de solo los post (k >= 0) para lincom despues
+. local postvars ""
+
+. forvalues k = 0/`tmax' {
+  2.     local postvars "`postvars' _rt`=`k'+100'"
+  3. }
+
+. 
+. * Correr Sun & Abraham
+. eventstudyinteract `Y' `relvars', ///
+>     cohort(FirstTreat) control_cohort(never_treat) ///
+>     absorb(unit_num year) vce(cluster unit_num)
+(obs=295)
+
+IW estimates for dynamic effects                        Number of obs =    534
+Absorbing 2 HDFE groups                                 F(286, 16)    =      .
+                                                        Prob > F      =      .
+                                                        R-squared     = 0.9042
+                                                        Adj R-squared = 0.7313
+                                                        Root MSE      = 0.1141
+                              (Std. err. adjusted for 17 clusters in unit_num)
+------------------------------------------------------------------------------
+             |               Robust
+polarization | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       _rt71 |   .3417077   .2135042     1.60   0.129     -.110901    .7943163
+       _rt72 |          0  (omitted)
+       _rt73 |  -.1123019   .0908431    -1.24   0.234    -.3048806    .0802768
+       _rt74 |   .1580031   .1430895     1.10   0.286     -.145333    .4613393
+       _rt75 |    -.00046   .2179515    -0.00   0.998    -.4624966    .4615765
+       _rt76 |   .2052251   .2232071     0.92   0.372    -.2679528    .6784031
+       _rt77 |   .0309066   .2532657     0.12   0.904    -.5059927    .5678059
+       _rt78 |   -.032606    .167075    -0.20   0.848    -.3867892    .3215772
+       _rt79 |    .045049   .1461377     0.31   0.762    -.2647491     .354847
+       _rt80 |  -.0314593   .1420484    -0.22   0.828    -.3325884    .2696699
+       _rt81 |  -.0621434   .0917769    -0.68   0.508    -.2567018    .1324151
+       _rt82 |   -.015894   .1052638    -0.15   0.882    -.2390432    .2072552
+       _rt83 |   .0235511   .0802248     0.29   0.773    -.1465178      .19362
+       _rt84 |   .0506506   .1066274     0.48   0.641    -.1753893    .2766906
+       _rt85 |  -.0339083   .0493716    -0.69   0.502    -.1385714    .0707549
+       _rt86 |  -.0768292    .064739    -1.19   0.253    -.2140698    .0604114
+       _rt87 |  -.0471476   .0690042    -0.68   0.504    -.1934299    .0991347
+       _rt88 |   .0055761    .065521     0.09   0.933    -.1333222    .1444743
+       _rt89 |  -.0201151   .0481217    -0.42   0.681    -.1221286    .0818984
+       _rt90 |  -.0000639   .0594733    -0.00   0.999    -.1261417    .1260139
+       _rt91 |   .0111561   .0537605     0.21   0.838     -.102811    .1251232
+       _rt92 |  -.0082008   .0674701    -0.12   0.905     -.151231    .1348294
+       _rt93 |  -.0118765   .0305596    -0.39   0.703    -.0766599     .052907
+       _rt94 |   .0584774   .0703363     0.83   0.418    -.0906288    .2075836
+       _rt95 |  -.0275859   .0539635    -0.51   0.616    -.1419835    .0868116
+       _rt96 |  -.0405724   .0537854    -0.75   0.462    -.1545925    .0734476
+       _rt97 |  -.0014218   .0360306    -0.04   0.969    -.0778033    .0749598
+       _rt98 |   .0183201    .041158     0.45   0.662    -.0689308    .1055711
+      _rt100 |   .0610395   .0465438     1.31   0.208     -.037629    .1597079
+      _rt101 |   .0284851   .0316687     0.90   0.382    -.0386494    .0956197
+      _rt102 |   .0664308   .0543262     1.22   0.239    -.0487356    .1815971
+      _rt103 |   .0229117   .0722122     0.32   0.755    -.1301713    .1759947
+      _rt104 |   .0454123    .081665     0.56   0.586    -.1277097    .2185343
+      _rt105 |    .019166   .0696937     0.28   0.787    -.1285781    .1669101
+      _rt106 |   .0390781   .0758288     0.52   0.613    -.1216719    .1998281
+      _rt107 |   .0486852   .0766426     0.64   0.534    -.1137898    .2111601
+      _rt108 |   .0854687   .0882448     0.97   0.347    -.1016019    .2725393
+      _rt109 |   .1065454   .1101666     0.97   0.348    -.1269974    .3400881
+      _rt110 |   .1962566   .0987056     1.99   0.064      -.01299    .4055031
+      _rt111 |   .1561467    .094536     1.65   0.118    -.0442607    .3565541
+      _rt112 |   .1414028   .1192757     1.19   0.253    -.1114505     .394256
+      _rt113 |   .1695214   .1238938     1.37   0.190    -.0931217    .4321645
+      _rt114 |   .2303748    .137679     1.67   0.114    -.0614916    .5222412
+      _rt115 |   .2805046   .1311215     2.14   0.048     .0025395    .5584698
+      _rt116 |    .302647   .0999238     3.03   0.008     .0908179    .5144761
+      _rt117 |   .1972317   .1396552     1.41   0.177    -.0988242    .4932876
+      _rt118 |   .1758615   .1267915     1.39   0.184    -.0929245    .4446475
+      _rt119 |   .0621347    .110716     0.56   0.582    -.1725727     .296842
+      _rt120 |   .0879671   .0953644     0.92   0.370    -.1141965    .2901307
+      _rt121 |   .1692751   .1583916     1.07   0.301       -.1665    .5050502
+      _rt122 |   -.009974   .1079408    -0.09   0.928    -.2387982    .2188501
+      _rt123 |  -.0220782   .1227964    -0.18   0.860    -.2823949    .2382386
+      _rt124 |   .0107558    .111373     0.10   0.924    -.2253444    .2468559
+      _rt125 |  -.0621341   .1155258    -0.54   0.598    -.3070378    .1827697
+      _rt126 |   .1088605   .1331244     0.82   0.426    -.1733507    .3910717
+      _rt127 |   .0695366   .1445724     0.48   0.637    -.2369432    .3760164
+      _rt128 |   .0202676   .1524825     0.13   0.896    -.3029808     .343516
+      _rt129 |   .0789589   .1803994     0.44   0.667    -.3034708    .4613886
+      _rt130 |   .0255383   .1542081     0.17   0.871    -.3013682    .3524448
+      _rt131 |   -.117549   .0610077    -1.93   0.072    -.2468797    .0117816
+      _rt132 |  -.1500033   .0514508    -2.92   0.010    -.2590741   -.0409325
+      _rt133 |  -.1587178    .070255    -2.26   0.038    -.3076517    -.009784
+      _rt134 |  -.2715175   .0916738    -2.96   0.009    -.4658573   -.0771777
+      _rt135 |  -.2845783   .1069386    -2.66   0.017    -.5112781   -.0578786
+      _rt136 |  -.2945031   .0708171    -4.16   0.001    -.4446287   -.1443775
+      _rt137 |  -.1916563   .1057426    -1.81   0.089    -.4158206     .032508
+      _rt138 |  -.2327911   .0919498    -2.53   0.022     -.427716   -.0378661
+------------------------------------------------------------------------------
+
+. 
+. * ATT agregado: promedio PONDERADO por # obs tratadas en cada periodo
+. * Usar e(b_iw) y e(V_iw) de eventstudyinteract
+. local n_post = `tmax' + 1
+
+. matrix _sa_wts = J(`n_post', 2, 0)
+
+. local _row = 1
+
+. forvalues k = 0/`tmax' {
+  2.     qui count if rel_time == `k'
+  3.     matrix _sa_wts[`_row', 1] = `k' + 100
+  4.     matrix _sa_wts[`_row', 2] = r(N)
+  5.     local _row = `_row' + 1
+  6. }
+
+. 
+. mata:
+------------------------------------------------- mata (type end to exit) ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+:     b = st_matrix("e(b_iw)")
+
+:     V = st_matrix("e(V_iw)")
+
+:     names = st_matrixcolstripe("e(b_iw)")
+
+:     wts = st_matrix("_sa_wts")
+
+: 
+:     w = J(1, cols(b), 0)
+
+:     total_n = 0
+
+:     for (j = 1; j <= rows(wts); j++) total_n = total_n + wts[j,2]
+
+: 
+:     for (i = 1; i <= cols(b); i++) {
+>         nm = strtrim(names[i, 2])
+>         if (substr(nm, 1, 3) == "_rt") {
+>             num = strtoreal(substr(nm, 4, .))
+>             if (num >= 100 & num < .) {
+>                 for (j = 1; j <= rows(wts); j++) {
+>                     if (wts[j,1] == num) {
+>                         w[i] = wts[j,2] / total_n
+>                         break
+>                     }
+>                 }
+>             }
+>         }
+>     }
+
+: 
+:     att = w * b'
+
+:     se_att = sqrt(w * V * w')
+
+: 
+:     st_numscalar("sa_est", att)
+
+:     st_numscalar("sa_se", se_att)
+
+: end
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+. matrix drop _sa_wts
+
+. 
+. di ""
+
+
+. di "=== 4. SUN & ABRAHAM ==="
+=== 4. SUN & ABRAHAM ===
+
+. di "ATT: " sa_est
+ATT: .07722176
+
+. di "SE:  " sa_se
+SE:  .04402068
+
+. 
+. * Limpiar dummies
+. drop _rt* never_treat
+
+. 
+. 
+. *==============================================================
+. * 5. STACKED DID
+. *    R: stack.point.coef()
+. *==============================================================
+. 
+. tempfile maindata
+
+. save `maindata'
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000001.tmp saved as .dta format
+
+. 
+. levelsof FirstTreat if FirstTreat > 0, local(cohorts)
+1978 1986 1992 1998 2002 2005 2007 2010 2015
+
+. 
+. tempfile stacked
+
+. local first_stack = 1
+
+. 
+. foreach g of local cohorts {
+  2.     use `maindata', clear
+  3.     keep if FirstTreat == `g' | FirstTreat == 0
+  4.     gen stack = `g'
+  5. 
+.     if `first_stack' == 1 {
+  6.         save `stacked', replace
+  7.         local first_stack = 0
+  8.     }
+  9.     else {
+ 10.         append using `stacked'
+ 11.         save `stacked', replace
+ 12.     }
+ 13. }
+(262 observations deleted)
+(file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp not found)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+(262 observations deleted)
+(label unit_num already defined)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+(262 observations deleted)
+(label unit_num already defined)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+(262 observations deleted)
+(label unit_num already defined)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+(262 observations deleted)
+(label unit_num already defined)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+(293 observations deleted)
+(label unit_num already defined)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+(269 observations deleted)
+(label unit_num already defined)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+(283 observations deleted)
+(label unit_num already defined)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+(293 observations deleted)
+(label unit_num already defined)
+file C:\Users\Usuario\AppData\Local\Temp\ST_3508_000002.tmp saved as .dta format
+
+. 
+. use `stacked', clear
+
+. 
+. * Nuevos IDs
+. egen st_unit = group(stack unit_num)
+
+. egen st_time = group(stack year)
+
+. 
+. reghdfe `Y' `D', absorb(st_unit st_time) cluster(st_unit)
+(MWFE estimator converged in 8 iterations)
+
+HDFE Linear regression                            Number of obs   =      2,446
+Absorbing 2 HDFE groups                           F(   1,     80) =       3.98
+Statistics robust to heteroskedasticity           Prob > F        =     0.0494
+                                                  R-squared       =     0.7876
+                                                  Adj R-squared   =     0.7386
+                                                  Within R-sq.    =     0.0246
+Number of clusters (st_unit) =         81         Root MSE        =     0.1164
+
+                               (Std. err. adjusted for 81 clusters in st_unit)
+------------------------------------------------------------------------------
+             |               Robust
+polarization | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+  rtreatment |   .1219548   .0611129     2.00   0.049     .0003362    .2435733
+       _cons |   2.009324   .0039976   502.64   0.000     2.001368    2.017279
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+     st_unit |        81          81           0    *|
+     st_time |       378           1         377     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. scalar stack_est = _b[`D']
+
+. scalar stack_se  = _se[`D']
+
+. 
+. di ""
+
+
+. di "=== 5. STACKED DID ==="
+=== 5. STACKED DID ===
+
+. di "Estimate: " stack_est
+Estimate: .12195478
+
+. di "SE:       " stack_se
+SE:       .0611129
+
+. 
+. use `maindata', clear
+
+. 
+. 
+. *==============================================================
+. * 6. CALLAWAY & SANT'ANNA
+. *    R: cs.point.coef() -> att_gt() + aggte(type="simple")
+. *    Stata: csdid + estat simple
+. *==============================================================
+. 
+. * 6a. Not Yet Treated
+. scalar cs_ny_est = .
+
+. scalar cs_ny_se  = .
+
+. cap noi csdid `Y', ivar(unit_num) time(year) gvar(FirstTreat) notyet method(reg)
+Panel is not balanced
+Will use observations with Pair balanced (observed at t0 and t1)
+xxx........................................xxx....
+....................................xxx...........
+.............................xxx..................
+......................xxx.........................
+...............xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx....
+........xxxxxxx...................................
+.xxxxxxxxxxxxxxxxxxxxxx.....................xxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxx............
+Difference-in-difference with Multiple Time Periods
+
+                                                           Number of obs = 525
+Outcome model  : regression adjustment
+Treatment model: none
+------------------------------------------------------------------------------
+             | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+g1978        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |   -.007514   .0393142    -0.19   0.848    -.0845685    .0695405
+ t_1977_1978 |  -.0500897   .0325219    -1.54   0.124    -.1138315    .0136521
+ t_1977_1979 |    -.03929   .0220447    -1.78   0.075    -.0824967    .0039168
+ t_1977_1980 |   .1945742   .0477073     4.08   0.000     .1010697    .2880787
+ t_1977_1981 |  -.0149443   .0374686    -0.40   0.690    -.0883813    .0584928
+ t_1977_1982 |  -.0566746   .0406173    -1.40   0.163    -.1362831    .0229339
+ t_1977_1983 |  -.2684965   .0450964    -5.95   0.000    -.3568838   -.1801092
+ t_1977_1984 |  -.1760197   .0450259    -3.91   0.000     -.264269   -.0877705
+ t_1977_1985 |  -.0475907   .0497431    -0.96   0.339    -.1450853     .049904
+ t_1977_1986 |  -.1485885   .0563666    -2.64   0.008    -.2590651   -.0381119
+ t_1977_1987 |  -.1952847    .081854    -2.39   0.017    -.3557155   -.0348538
+ t_1977_1988 |  -.2114583   .0956581    -2.21   0.027    -.3989448   -.0239719
+ t_1977_1989 |  -.2813764    .083363    -3.38   0.001    -.4447649   -.1179879
+ t_1977_1990 |  -.3567204   .0775335    -4.60   0.000    -.5086834   -.2047575
+ t_1977_1991 |  -.2931078   .0845432    -3.47   0.001    -.4588093   -.1274062
+ t_1977_1992 |  -.0691149   .1200113    -0.58   0.565    -.3043327     .166103
+ t_1977_1993 |   .0078377   .1116879     0.07   0.944    -.2110666     .226742
+ t_1977_1994 |   .1304984   .1079537     1.21   0.227     -.081087    .3420837
+ t_1977_1995 |  -.1216067   .1188984    -1.02   0.306    -.3546433      .11143
+ t_1977_1996 |  -.0736687   .1284535    -0.57   0.566     -.325433    .1780956
+ t_1977_1997 |  -.0370221   .1160833    -0.32   0.750    -.2645411    .1904969
+ t_1977_1998 |   .1602257    .128134     1.25   0.211    -.0909124    .4113638
+ t_1977_1999 |   .0100427   .1411385     0.07   0.943    -.2665838    .2866691
+ t_1977_2000 |    -.11712   .1131967    -1.03   0.301    -.3389814    .1047414
+ t_1977_2001 |  -.0925575   .1104026    -0.84   0.402    -.3089427    .1238277
+ t_1977_2002 |  -.1841726   .0572853    -3.22   0.001    -.2964498   -.0718955
+ t_1977_2003 |  -.2175801   .0141628   -15.36   0.000    -.2453387   -.1898216
+ t_1977_2004 |  -.1218336   .0108714   -11.21   0.000    -.1431413    -.100526
+ t_1977_2005 |  -.1835041   .0079767   -23.01   0.000     -.199138   -.1678701
+ t_1977_2006 |  -.2188364    .019567   -11.18   0.000     -.257187   -.1804857
+ t_1977_2007 |  -.1178759    .050319    -2.34   0.019    -.2164992   -.0192525
+ t_1977_2008 |  -.2034475   .0561938    -3.62   0.000    -.3135854   -.0933096
+ t_1977_2009 |   -.057261   .0590002    -0.97   0.332    -.1728993    .0583773
+ t_1977_2010 |  -.1338921   .0369666    -3.62   0.000    -.2063453    -.061439
+ t_1977_2011 |  -.1108093    .043238    -2.56   0.010    -.1955541   -.0260645
+ t_1977_2012 |  -.1735721   .0639732    -2.71   0.007    -.2989574   -.0481868
+ t_1977_2013 |  -.1859733   .0352864    -5.27   0.000    -.2551333   -.1168133
+ t_1977_2014 |  -.2388016   .0277706    -8.60   0.000     -.293231   -.1843721
+ t_1977_2015 |   -.148439   .1060268    -1.40   0.162    -.3562476    .0593696
+ t_1977_2016 |  -.1331455   .0541238    -2.46   0.014    -.2392262   -.0270648
+-------------+----------------------------------------------------------------
+g1986        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |   .1579901   .0388515     4.07   0.000     .0818425    .2341377
+ t_1977_1978 |  -.1332758   .0318857    -4.18   0.000    -.1957707    -.070781
+ t_1978_1979 |   .0307896   .0384253     0.80   0.423    -.0445227    .1061019
+ t_1979_1980 |   .4035085   .0228411    17.67   0.000     .3587407    .4482763
+ t_1980_1981 |  -.5027037    .016837   -29.86   0.000    -.5357036   -.4697038
+ t_1981_1982 |   .0861905   .0269339     3.20   0.001      .033401      .13898
+ t_1982_1983 |   .0346271   .0292186     1.19   0.236    -.0226403    .0918946
+ t_1983_1984 |   .0373713   .0315565     1.18   0.236    -.0244784    .0992209
+ t_1984_1985 |   .0078873   .0212976     0.37   0.711    -.0338551    .0496298
+ t_1985_1986 |  -.0402461   .0383095    -1.05   0.293    -.1153314    .0348392
+ t_1985_1987 |  -.0464045   .0350297    -1.32   0.185    -.1150615    .0222525
+ t_1985_1988 |  -.0171325   .0421378    -0.41   0.684    -.0997211    .0654561
+ t_1985_1989 |  -.0269226   .0354218    -0.76   0.447    -.0963482    .0425029
+ t_1985_1990 |  -.0228948   .0480467    -0.48   0.634    -.1170647    .0712751
+ t_1985_1991 |  -.0661115   .0453234    -1.46   0.145    -.1549438    .0227208
+ t_1985_1992 |   .0415103    .060136     0.69   0.490    -.0763541    .1593747
+ t_1985_1993 |   .1860264   .0483071     3.85   0.000     .0913461    .2807066
+ t_1985_1994 |    .148544   .0500975     2.97   0.003     .0503548    .2467332
+ t_1985_1995 |   .1367166   .0521445     2.62   0.009     .0345153    .2389179
+ t_1985_1996 |   .1472742   .0597616     2.46   0.014     .0301436    .2644048
+ t_1985_1997 |   .2109903   .0413247     5.11   0.000     .1299953    .2919852
+ t_1985_1998 |   .2185553    .046226     4.73   0.000      .127954    .3091566
+ t_1985_1999 |   .1756854   .0495215     3.55   0.000     .0786251    .2727458
+ t_1985_2000 |   .0990017   .0532733     1.86   0.063    -.0054119    .2034154
+ t_1985_2001 |   .1679585   .0526174     3.19   0.001     .0648303    .2710868
+ t_1985_2002 |   .2190038   .0641423     3.41   0.001     .0932872    .3447203
+ t_1985_2003 |   .1796891   .0405399     4.43   0.000     .1002324    .2591458
+ t_1985_2004 |   .0445311   .0321696     1.38   0.166    -.0185201    .1075823
+ t_1985_2005 |  -.1096721   .0530888    -2.07   0.039    -.2137242     -.00562
+ t_1985_2006 |  -.0786192    .070828    -1.11   0.267    -.2174396    .0602012
+ t_1985_2007 |   .1387942   .0777345     1.79   0.074    -.0135627    .2911511
+ t_1985_2008 |   .0068396   .0458326     0.15   0.881    -.0829907    .0966699
+ t_1985_2009 |  -.0312491   .0498254    -0.63   0.531    -.1289051     .066407
+ t_1985_2010 |   .0498624   .0356306     1.40   0.162    -.0199723     .119697
+ t_1985_2011 |   .0733454   .0620743     1.18   0.237    -.0483179    .1950088
+ t_1985_2012 |   .3105524   .0638465     4.86   0.000     .1854157    .4356892
+ t_1985_2013 |   .2154313   .0983666     2.19   0.029     .0226363    .4082263
+ t_1985_2014 |   .2655735   .0295822     8.98   0.000     .2075936    .3235535
+ t_1985_2015 |    .339588    .085673     3.96   0.000      .171672     .507504
+ t_1985_2016 |   .2355316   .0680013     3.46   0.001     .1022515    .3688117
+-------------+----------------------------------------------------------------
+g1992        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |    -.12692   .0404554    -3.14   0.002    -.2062111   -.0476289
+ t_1977_1978 |  -.0715251   .0359655    -1.99   0.047    -.1420162    -.001034
+ t_1978_1979 |   .0837456   .0435016     1.93   0.054     -.001516    .1690072
+ t_1979_1980 |  -.0058854   .0273883    -0.21   0.830    -.0595654    .0477947
+ t_1980_1981 |  -.0431549     .01848    -2.34   0.020    -.0793751   -.0069347
+ t_1981_1982 |   .0123473   .0313651     0.39   0.694    -.0491271    .0738218
+ t_1982_1983 |  -.0108442   .0340473    -0.32   0.750    -.0775757    .0558873
+ t_1983_1984 |    .096506   .0336699     2.87   0.004     .0305141    .1624979
+ t_1984_1985 |   -.104635   .0188866    -5.54   0.000     -.141652    -.067618
+ t_1985_1986 |   .1617848   .0386513     4.19   0.000     .0860297      .23754
+ t_1986_1987 |  -.1149978   .0437539    -2.63   0.009    -.2007539   -.0292418
+ t_1987_1988 |  -.1177622   .0232622    -5.06   0.000    -.1633553   -.0721692
+ t_1988_1989 |   .0979267   .0300134     3.26   0.001     .0391014    .1567519
+ t_1989_1990 |   .0945657    .021968     4.30   0.000     .0515092    .1376222
+ t_1990_1991 |  -.0642843   .0219978    -2.92   0.003    -.1073991   -.0211694
+ t_1991_1992 |  -.0185979   .0469851    -0.40   0.692     -.110687    .0734911
+ t_1991_1993 |   .0364437   .0575868     0.63   0.527    -.0764244    .1493118
+ t_1991_1994 |   .2747194   .0599765     4.58   0.000     .1571677    .3922711
+ t_1991_1995 |   .3361706   .0545864     6.16   0.000     .2291833    .4431579
+ t_1991_1996 |   .3461789   .0587197     5.90   0.000     .2310904    .4612674
+ t_1991_1997 |   .2955334   .0351346     8.41   0.000     .2266708     .364396
+ t_1991_1998 |   .3641431   .0497994     7.31   0.000     .2665381    .4617482
+ t_1991_1999 |   .3109884   .0476862     6.52   0.000     .2175252    .4044517
+ t_1991_2000 |   .3309756   .0382578     8.65   0.000     .2559917    .4059595
+ t_1991_2001 |   .4773993   .0337897    14.13   0.000     .4111728    .5436259
+ t_1991_2002 |   .4492981   .0504474     8.91   0.000      .350423    .5481732
+ t_1991_2003 |   .3939193   .0438802     8.98   0.000     .3079157    .4799228
+ t_1991_2004 |    .416737   .0425311     9.80   0.000     .3333776    .5000963
+ t_1991_2005 |   .4249459   .0406929    10.44   0.000     .3451893    .5047026
+ t_1991_2006 |   .6449651   .0552622    11.67   0.000     .5366532    .7532769
+ t_1991_2007 |    .478696   .0931083     5.14   0.000     .2962071    .6611848
+ t_1991_2008 |   .4584507   .0653225     7.02   0.000      .330421    .5864804
+ t_1991_2009 |   .3628986   .0822524     4.41   0.000     .2016868    .5241105
+ t_1991_2010 |   .3471872   .0702106     4.94   0.000      .209577    .4847974
+ t_1991_2011 |   .2762893   .0889731     3.11   0.002     .1019053    .4506733
+ t_1991_2012 |   .2795328   .1034243     2.70   0.007     .0768248    .4822408
+ t_1991_2013 |   .4369428   .1293478     3.38   0.001     .1834257    .6904599
+ t_1991_2014 |   .2123059   .0633465     3.35   0.001      .088149    .3364628
+ t_1991_2015 |   .2535523    .087168     2.91   0.004     .0827063    .4243984
+ t_1991_2016 |   .1793054   .1044795     1.72   0.086    -.0254706    .3840814
+-------------+----------------------------------------------------------------
+g1998        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |  -.0793343   .0473556    -1.68   0.094    -.1721496    .0134809
+ t_1977_1978 |     .03616   .0442238     0.82   0.414     -.050517    .1228371
+ t_1978_1979 |   .0310701   .0539314     0.58   0.565    -.0746335    .1367737
+ t_1979_1980 |   .0020906   .0342322     0.06   0.951    -.0650032    .0691844
+ t_1980_1981 |   .0549291   .0197789     2.78   0.005     .0161632    .0936949
+ t_1981_1982 |  -.0535595   .0363456    -1.47   0.141    -.1247956    .0176766
+ t_1982_1983 |   .1142331   .0351326     3.25   0.001     .0453744    .1830918
+ t_1983_1984 |   .0245284    .040155     0.61   0.541    -.0541739    .1032307
+ t_1984_1985 |   -.031295   .0219318    -1.43   0.154    -.0742807    .0116906
+ t_1985_1986 |   .0716085    .043124     1.66   0.097     -.012913    .1561299
+ t_1986_1987 |   .1013319   .0481361     2.11   0.035     .0069869    .1956769
+ t_1987_1988 |   .0882458   .0238269     3.70   0.000     .0415459    .1349457
+ t_1988_1989 |  -.0935388   .0319425    -2.93   0.003    -.1561449   -.0309327
+ t_1989_1990 |  -.0206517   .0249541    -0.83   0.408    -.0695609    .0282575
+ t_1990_1991 |     .03302   .0247501     1.33   0.182    -.0154893    .0815292
+ t_1991_1992 |   .0361583   .0534794     0.68   0.499    -.0686594     .140976
+ t_1992_1993 |  -.0102133   .0409515    -0.25   0.803    -.0904767      .07005
+ t_1993_1994 |  -.0348455   .0293205    -1.19   0.235    -.0923126    .0226217
+ t_1994_1995 |   .0280874   .0384748     0.73   0.465    -.0473218    .1034966
+ t_1995_1996 |  -.0322944   .0206429    -1.56   0.118    -.0727537    .0081649
+ t_1996_1997 |  -.0355972   .0339551    -1.05   0.294     -.102148    .0309536
+ t_1997_1998 |    .097162   .0249201     3.90   0.000     .0483194    .1460045
+ t_1997_1999 |   .0604153    .036194     1.67   0.095    -.0105237    .1313543
+ t_1997_2000 |   .0488002   .0230919     2.11   0.035     .0035409    .0940595
+ t_1997_2001 |   .1216404   .0279027     4.36   0.000     .0669521    .1763288
+ t_1997_2002 |   .2232947   .0377317     5.92   0.000     .1493419    .2972474
+ t_1997_2003 |   .1905506   .0299509     6.36   0.000     .1318479    .2492533
+ t_1997_2004 |   .1431908   .0097295    14.72   0.000     .1241213    .1622603
+ t_1997_2005 |    .175865   .0211297     8.32   0.000     .1344516    .2172784
+ t_1997_2006 |   .1823466   .0385983     4.72   0.000     .1066953    .2579979
+ t_1997_2007 |   .2185368   .0482004     4.53   0.000     .1240658    .3130079
+ t_1997_2008 |   .3023894   .0293236    10.31   0.000     .2449162    .3598625
+ t_1997_2009 |   .2312834   .0414101     5.59   0.000      .150121    .3124457
+ t_1997_2010 |    .310877   .0219725    14.15   0.000     .2678116    .3539424
+ t_1997_2011 |   .3958602   .0415742     9.52   0.000     .3143762    .4773442
+ t_1997_2012 |   .4738081   .0498029     9.51   0.000     .3761964    .5714199
+ t_1997_2013 |   .4913276   .0768492     6.39   0.000      .340706    .6419492
+ t_1997_2014 |   .4683283   .0162572    28.81   0.000     .4364648    .5001918
+ t_1997_2015 |   .5168774   .0552191     9.36   0.000       .40865    .6251049
+ t_1997_2016 |   .4053056   .0527646     7.68   0.000     .3018889    .5087223
+-------------+----------------------------------------------------------------
+g2002        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |   .1477186   .0465656     3.17   0.002     .0564517    .2389856
+ t_1977_1978 |    .016086   .0587819     0.27   0.784    -.0991245    .1312965
+ t_1978_1979 |  -.1271658   .0618324    -2.06   0.040     -.248355   -.0059766
+ t_1979_1980 |  -.0294896    .044842    -0.66   0.511    -.1173783    .0583991
+ t_1980_1981 |  -.0036602     .02471    -0.15   0.882     -.052091    .0447705
+ t_1981_1982 |  -.0493009   .0440743    -1.12   0.263    -.1356849    .0370831
+ t_1982_1983 |  -.0966973   .0382241    -2.53   0.011    -.1716151   -.0217795
+ t_1983_1984 |    .050146   .0489252     1.02   0.305    -.0457457    .1460377
+ t_1984_1985 |  -.0678935   .0228275    -2.97   0.003    -.1126346   -.0231525
+ t_1985_1986 |   .1300748   .0461344     2.82   0.005      .039653    .2204966
+ t_1986_1987 |  -.2063935   .0462554    -4.46   0.000    -.2970524   -.1157345
+ t_1987_1988 |  -.0128831   .0277269    -0.46   0.642    -.0672268    .0414606
+ t_1988_1989 |   .0078821   .0372464     0.21   0.832    -.0651195    .0808836
+ t_1989_1990 |   .0658891   .0272802     2.42   0.016     .0124208    .1193573
+ t_1990_1991 |  -.0704035   .0267536    -2.63   0.008    -.1228395   -.0179674
+ t_1991_1992 |   .0076413   .0623815     0.12   0.903    -.1146242    .1299068
+ t_1992_1993 |  -.0171239   .0477036    -0.36   0.720    -.1106212    .0763734
+ t_1993_1994 |  -.0275669   .0339417    -0.81   0.417    -.0940915    .0389576
+ t_1994_1995 |  -.1078315   .0416895    -2.59   0.010    -.1895415   -.0261215
+ t_1995_1996 |   -.023893   .0230519    -1.04   0.300    -.0690739    .0212879
+ t_1996_1997 |   .0087714   .0381855     0.23   0.818    -.0660708    .0836135
+ t_1997_1998 |  -.0063085   .0280253    -0.23   0.822     -.061237    .0486201
+ t_1998_1999 |   .0124343   .0252608     0.49   0.623    -.0370759    .0619444
+ t_1999_2000 |   .0439676   .0348939     1.26   0.208    -.0244232    .1123585
+ t_2000_2001 |  -.0049102   .0180597    -0.27   0.786    -.0403065    .0304862
+ t_2001_2002 |   .0229966   .0155486     1.48   0.139     -.007478    .0534713
+ t_2001_2003 |    .110462   .0251079     4.40   0.000     .0612515    .1596725
+ t_2001_2004 |    .038734   .0289146     1.34   0.180    -.0179375    .0954056
+ t_2001_2005 |   .0147961   .0222642     0.66   0.506    -.0288409    .0584331
+ t_2001_2006 |   .1088315   .0261978     4.15   0.000     .0574846    .1601783
+ t_2001_2007 |   .1124593   .0454057     2.48   0.013     .0234658    .2014527
+ t_2001_2008 |   .0596861   .0485913     1.23   0.219     -.035551    .1549233
+ t_2001_2009 |   .0378999   .0595119     0.64   0.524    -.0787414    .1545411
+ t_2001_2010 |   .2311705   .0530707     4.36   0.000     .1271539    .3351872
+ t_2001_2011 |   .2859797   .0548874     5.21   0.000     .1784025     .393557
+ t_2001_2012 |   .2069409   .0779079     2.66   0.008     .0542443    .3596376
+ t_2001_2013 |    .201149   .0871189     2.31   0.021     .0303991     .371899
+ t_2001_2014 |   .1051624   .0461957     2.28   0.023     .0146205    .1957044
+ t_2001_2015 |   .1358787   .0559596     2.43   0.015     .0261999    .2455574
+ t_2001_2016 |   .0193609   .0620495     0.31   0.755    -.1022538    .1409757
+-------------+----------------------------------------------------------------
+g2005        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |          0  (omitted)
+ t_1977_1978 |          0  (omitted)
+ t_1978_1979 |          0  (omitted)
+ t_1979_1980 |          0  (omitted)
+ t_1980_1981 |          0  (omitted)
+ t_1981_1982 |          0  (omitted)
+ t_1982_1983 |          0  (omitted)
+ t_1983_1984 |          0  (omitted)
+ t_1984_1985 |          0  (omitted)
+ t_1985_1986 |          0  (omitted)
+ t_1986_1987 |          0  (omitted)
+ t_1987_1988 |          0  (omitted)
+ t_1988_1989 |          0  (omitted)
+ t_1989_1990 |          0  (omitted)
+ t_1990_1991 |          0  (omitted)
+ t_1991_1992 |          0  (omitted)
+ t_1992_1993 |          0  (omitted)
+ t_1993_1994 |          0  (omitted)
+ t_1994_1995 |          0  (omitted)
+ t_1995_1996 |          0  (omitted)
+ t_1996_1997 |          0  (omitted)
+ t_1997_1998 |          0  (omitted)
+ t_1998_1999 |          0  (omitted)
+ t_1999_2000 |          0  (omitted)
+ t_2000_2001 |          0  (omitted)
+ t_2001_2002 |          0  (omitted)
+ t_2002_2003 |          0  (omitted)
+ t_2003_2004 |          0  (omitted)
+ t_2004_2005 |   .0972928   .0253564     3.84   0.000     .0475951    .1469905
+ t_2004_2006 |   .0573276   .0346488     1.65   0.098    -.0105828    .1252379
+ t_2004_2007 |   .0350224   .0376221     0.93   0.352    -.0387156    .1087604
+ t_2004_2008 |   .0579552   .0287967     2.01   0.044     .0015147    .1143956
+ t_2004_2009 |   -.014218   .0488307    -0.29   0.771    -.1099244    .0814884
+ t_2004_2010 |  -.1153271   .0379975    -3.04   0.002    -.1898008   -.0408535
+ t_2004_2011 |  -.1446565   .0448865    -3.22   0.001    -.2326324   -.0566806
+ t_2004_2012 |  -.0936607   .0620021    -1.51   0.131    -.2151826    .0278612
+ t_2004_2013 |  -.0111294    .061795    -0.18   0.857    -.1322454    .1099866
+ t_2004_2014 |   .1364813   .0571481     2.39   0.017      .024473    .2484895
+ t_2004_2015 |   .2722538   .0720165     3.78   0.000      .131104    .4134035
+ t_2004_2016 |   .2233283   .0636022     3.51   0.000     .0986703    .3479862
+-------------+----------------------------------------------------------------
+g2007        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |          0  (omitted)
+ t_1977_1978 |          0  (omitted)
+ t_1978_1979 |          0  (omitted)
+ t_1979_1980 |          0  (omitted)
+ t_1980_1981 |   .0832475   .0225383     3.69   0.000     .0390733    .1274217
+ t_1981_1982 |  -.1547199    .038191    -4.05   0.000    -.2295729    -.079867
+ t_1982_1983 |   .0853593   .0446127     1.91   0.056    -.0020799    .1727986
+ t_1983_1984 |  -.2214713   .0129602   -17.09   0.000    -.2468728   -.1960697
+ t_1984_1985 |   .0315176    .029045     1.09   0.278    -.0254095    .0884447
+ t_1985_1986 |    .258218   .0290228     8.90   0.000     .2013344    .3151016
+ t_1986_1987 |  -.1817253   .0444991    -4.08   0.000    -.2689419   -.0945087
+ t_1987_1988 |   .0414701   .0323994     1.28   0.201    -.0220316    .1049717
+ t_1988_1989 |   .0918082   .0414336     2.22   0.027     .0105998    .1730165
+ t_1989_1990 |    .100219   .0271453     3.69   0.000     .0470151    .1534228
+ t_1990_1991 |  -.0560911   .0304272    -1.84   0.065    -.1157272     .003545
+ t_1991_1992 |   .0255894   .0747119     0.34   0.732    -.1208431     .172022
+ t_1992_1993 |  -.1573805   .0495105    -3.18   0.001    -.2544193   -.0603418
+ t_1993_1994 |    .109727   .0354627     3.09   0.002     .0402213    .1792328
+ t_1994_1995 |  -.0292889   .0497408    -0.59   0.556    -.1267791    .0682014
+ t_1995_1996 |   .0042061    .026339     0.16   0.873    -.0474174    .0558297
+ t_1996_1997 |  -.0326702   .0434216    -0.75   0.452    -.1177751    .0524346
+ t_1997_1998 |  -.0921578   .0295667    -3.12   0.002    -.1501074   -.0342082
+ t_1998_1999 |  -.0595369   .0277515    -2.15   0.032    -.1139289   -.0051449
+ t_1999_2000 |   .2579069   .0200632    12.85   0.000     .2185839      .29723
+ t_2000_2001 |  -.0439778   .0197853    -2.22   0.026    -.0827563   -.0051993
+ t_2001_2002 |  -.0399847   .0169475    -2.36   0.018    -.0732011   -.0067683
+ t_2002_2003 |   -.150218   .0209538    -7.17   0.000    -.1912867   -.1091494
+ t_2003_2004 |   .1134988   .0260901     4.35   0.000     .0623632    .1646344
+ t_2004_2005 |   .0768136   .0269133     2.85   0.004     .0240644    .1295628
+ t_2005_2006 |  -.0428498   .0398056    -1.08   0.282    -.1208674    .0351678
+ t_2006_2007 |   .0876975   .0263652     3.33   0.001     .0360226    .1393724
+ t_2006_2008 |   .1067913   .0460031     2.32   0.020     .0166269    .1969556
+ t_2006_2009 |  -.1709512   .0597134    -2.86   0.004    -.2879872   -.0539151
+ t_2006_2010 |   -.368513   .0467204    -7.89   0.000    -.4600834   -.2769426
+ t_2006_2011 |  -.3735984   .0412974    -9.05   0.000    -.4545398   -.2926571
+ t_2006_2012 |  -.1179831   .0711442    -1.66   0.097    -.2574231     .021457
+ t_2006_2013 |  -.0823583   .0580048    -1.42   0.156    -.1960455     .031329
+ t_2006_2014 |  -.1593534   .0634618    -2.51   0.012    -.2837362   -.0349707
+ t_2006_2015 |  -.2584077   .0623668    -4.14   0.000    -.3806445    -.136171
+ t_2006_2016 |  -.3456638   .0591323    -5.85   0.000     -.461561   -.2297665
+-------------+----------------------------------------------------------------
+g2010        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |          0  (omitted)
+ t_1977_1978 |          0  (omitted)
+ t_1978_1979 |          0  (omitted)
+ t_1979_1980 |          0  (omitted)
+ t_1980_1981 |          0  (omitted)
+ t_1981_1982 |          0  (omitted)
+ t_1982_1983 |          0  (omitted)
+ t_1983_1984 |          0  (omitted)
+ t_1984_1985 |          0  (omitted)
+ t_1985_1986 |          0  (omitted)
+ t_1986_1987 |          0  (omitted)
+ t_1987_1988 |          0  (omitted)
+ t_1988_1989 |          0  (omitted)
+ t_1989_1990 |          0  (omitted)
+ t_1990_1991 |          0  (omitted)
+ t_1991_1992 |          0  (omitted)
+ t_1992_1993 |          0  (omitted)
+ t_1993_1994 |          0  (omitted)
+ t_1994_1995 |          0  (omitted)
+ t_1995_1996 |    .039266   .0301256     1.30   0.192    -.0197792    .0983111
+ t_1996_1997 |  -.0306983   .0504366    -0.61   0.543    -.1295522    .0681557
+ t_1997_1998 |   .0919389   .0314422     2.92   0.003     .0303134    .1535645
+ t_1998_1999 |  -.0868814   .0294709    -2.95   0.003    -.1446433   -.0291195
+ t_1999_2000 |   -.004303   .0233976    -0.18   0.854    -.0501615    .0415554
+ t_2000_2001 |    .048872   .0218163     2.24   0.025     .0061129    .0916312
+ t_2001_2002 |   .0314624   .0191668     1.64   0.101    -.0061038    .0690286
+ t_2002_2003 |  -.0034469   .0244403    -0.14   0.888     -.051349    .0444551
+ t_2003_2004 |  -.0582866   .0290793    -2.00   0.045    -.1152811   -.0012922
+ t_2004_2005 |  -.0124988   .0298747    -0.42   0.676    -.0710521    .0460545
+ t_2005_2006 |   .0900324   .0431983     2.08   0.037     .0053652    .1746996
+ t_2006_2007 |  -.0016271   .0292942    -0.06   0.956    -.0590427    .0557885
+ t_2007_2008 |   .0343156   .0375885     0.91   0.361    -.0393565    .1079876
+ t_2008_2009 |  -.0106815    .048017    -0.22   0.824     -.104793      .08343
+ t_2009_2010 |   .0909899   .0335501     2.71   0.007      .025233    .1567468
+ t_2009_2011 |   .0330448   .0398306     0.83   0.407    -.0450217    .1111112
+ t_2009_2012 |   .0127391   .0292342     0.44   0.663    -.0445588    .0700371
+ t_2009_2013 |  -.0232868   .0517191    -0.45   0.653    -.1246543    .0780808
+ t_2009_2014 |   .0890217   .0273526     3.25   0.001     .0354116    .1426318
+ t_2009_2015 |   .1079855   .0560263     1.93   0.054    -.0018239     .217795
+ t_2009_2016 |    .053332   .0505311     1.06   0.291    -.0457071    .1523711
+-------------+----------------------------------------------------------------
+g2015        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |          0  (omitted)
+ t_1977_1978 |          0  (omitted)
+ t_1978_1979 |          0  (omitted)
+ t_1979_1980 |          0  (omitted)
+ t_1980_1981 |          0  (omitted)
+ t_1981_1982 |          0  (omitted)
+ t_1982_1983 |          0  (omitted)
+ t_1983_1984 |          0  (omitted)
+ t_1984_1985 |          0  (omitted)
+ t_1985_1986 |          0  (omitted)
+ t_1986_1987 |          0  (omitted)
+ t_1987_1988 |          0  (omitted)
+ t_1988_1989 |          0  (omitted)
+ t_1989_1990 |          0  (omitted)
+ t_1990_1991 |          0  (omitted)
+ t_1991_1992 |          0  (omitted)
+ t_1992_1993 |          0  (omitted)
+ t_1993_1994 |          0  (omitted)
+ t_1994_1995 |          0  (omitted)
+ t_1995_1996 |          0  (omitted)
+ t_1996_1997 |          0  (omitted)
+ t_1997_1998 |          0  (omitted)
+ t_1998_1999 |          0  (omitted)
+ t_1999_2000 |          0  (omitted)
+ t_2000_2001 |          0  (omitted)
+ t_2001_2002 |          0  (omitted)
+ t_2002_2003 |          0  (omitted)
+ t_2003_2004 |          0  (omitted)
+ t_2004_2005 |   .1402214   .0292657     4.79   0.000     .0828617    .1975811
+ t_2005_2006 |   .0704995   .0478826     1.47   0.141    -.0233487    .1643478
+ t_2006_2007 |  -.0219462   .0328543    -0.67   0.504    -.0863395    .0424471
+ t_2007_2008 |  -.0976694   .0406903    -2.40   0.016     -.177421   -.0179179
+ t_2008_2009 |  -.1099876   .0524408    -2.10   0.036    -.2127697   -.0072054
+ t_2009_2010 |   .1237993   .0348099     3.56   0.000     .0555731    .1920255
+ t_2010_2011 |   .0447928   .0293824     1.52   0.127    -.0127956    .1023812
+ t_2011_2012 |   -.040728   .0383478    -1.06   0.288    -.1158883    .0344323
+ t_2012_2013 |   -.117913   .0567574    -2.08   0.038    -.2291555   -.0066705
+ t_2013_2014 |   .0283236   .0615368     0.46   0.645    -.0922863    .1489334
+ t_2014_2015 |   .1505574   .0426563     3.53   0.000     .0669526    .2341623
+ t_2014_2016 |  -.0402776    .038224    -1.05   0.292    -.1151953      .03464
+------------------------------------------------------------------------------
+Control: Not yet Treated
+
+See Callaway and Sant'Anna (2021) for details
+
+. if _rc == 0 {
+.     estat simple
+Average Treatment Effect on Treated
+------------------------------------------------------------------------------
+             | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         ATT |   .0812865   .0718061     1.13   0.258    -.0594509    .2220239
+------------------------------------------------------------------------------
+.     * estat simple guarda en r(b) y r(V), NO en e(b)/e(V)
+.     matrix b_cs = r(b)
+.     matrix V_cs = r(V)
+.     scalar cs_ny_est = b_cs[1,1]
+.     scalar cs_ny_se  = sqrt(V_cs[1,1])
+. }
+
+. 
+. di ""
+
+
+. di "=== 6a. CS (Not Yet Treated) ==="
+=== 6a. CS (Not Yet Treated) ===
+
+. di "ATT: " cs_ny_est
+ATT: .0812865
+
+. di "SE:  " cs_ny_se
+SE:  .07180612
+
+. 
+. 
+. * 6b. Never Treated
+. scalar cs_nv_est = .
+
+. scalar cs_nv_se  = .
+
+. cap noi csdid `Y', ivar(unit_num) time(year) gvar(FirstTreat) method(reg)
+Panel is not balanced
+Will use observations with Pair balanced (observed at t0 and t1)
+xxx........................................xxx....
+....................................xxx...........
+.............................xxx..................
+......................xxx.........................
+...............xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx....
+........xxxxxxx...................................
+.xxxxxxxxxxxxxxxxxxxxxx.....................xxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxx............
+Difference-in-difference with Multiple Time Periods
+
+                                                           Number of obs = 525
+Outcome model  : regression adjustment
+Treatment model: none
+------------------------------------------------------------------------------
+             | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+g1978        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |   .0149655   .0465656     0.32   0.748    -.0763014    .1062324
+ t_1977_1978 |  -.0697964   .0587819    -1.19   0.235    -.1850069     .045414
+ t_1977_1979 |   -.066218   .0142012    -4.66   0.000    -.0940518   -.0383842
+ t_1977_1980 |   .2173551   .0410368     5.30   0.000     .1369245    .2977856
+ t_1977_1981 |  -.0495054   .0327112    -1.51   0.130    -.1136182    .0146074
+ t_1977_1982 |  -.1204803   .0584837    -2.06   0.039    -.2351063   -.0058543
+ t_1977_1983 |  -.3172753   .0139516   -22.74   0.000    -.3446199   -.2899307
+ t_1977_1984 |  -.2192085   .0251238    -8.73   0.000    -.2684502   -.1699668
+ t_1977_1985 |  -.1237129   .0190394    -6.50   0.000    -.1610295   -.0863963
+ t_1977_1986 |  -.1352949    .062868    -2.15   0.031    -.2585139   -.0120759
+ t_1977_1987 |  -.2497915   .0289361    -8.63   0.000    -.3065052   -.1930778
+ t_1977_1988 |  -.2881619    .008785   -32.80   0.000    -.3053801   -.2709437
+ t_1977_1989 |  -.3394576   .0412303    -8.23   0.000    -.4202674   -.2586477
+ t_1977_1990 |  -.3953294    .062289    -6.35   0.000    -.5174137   -.2732451
+ t_1977_1991 |  -.3616054    .016946   -21.34   0.000     -.394819   -.3283919
+ t_1977_1992 |  -.0886835   .1114063    -0.80   0.426    -.3070358    .1296688
+ t_1977_1993 |  -.0178919   .0804556    -0.22   0.824     -.175582    .1397981
+ t_1977_1994 |   .1179535   .0740755     1.59   0.111    -.0272318    .2631387
+ t_1977_1995 |  -.1565373   .0374042    -4.19   0.000    -.2298482   -.0832263
+ t_1977_1996 |  -.1220684   .0895695    -1.36   0.173    -.2976215    .0534847
+ t_1977_1997 |  -.1157504   .0132674    -8.72   0.000     -.141754   -.0897468
+ t_1977_1998 |   .0201385   .0549749     0.37   0.714    -.0876103    .1278872
+ t_1977_1999 |  -.1381167   .0783915    -1.76   0.078    -.2917613    .0155279
+ t_1977_2000 |  -.2422165   .0437494    -5.54   0.000    -.3279637   -.1564694
+ t_1977_2001 |  -.2158356   .0374908    -5.76   0.000    -.2893163   -.1423549
+ t_1977_2002 |  -.1841726   .0572853    -3.22   0.001    -.2964498   -.0718955
+ t_1977_2003 |  -.2175801   .0141628   -15.36   0.000    -.2453387   -.1898216
+ t_1977_2004 |  -.1218336   .0108714   -11.21   0.000    -.1431413    -.100526
+ t_1977_2005 |  -.1835041   .0079767   -23.01   0.000     -.199138   -.1678701
+ t_1977_2006 |  -.2188364    .019567   -11.18   0.000     -.257187   -.1804857
+ t_1977_2007 |  -.1178759    .050319    -2.34   0.019    -.2164992   -.0192525
+ t_1977_2008 |  -.2034475   .0561938    -3.62   0.000    -.3135854   -.0933096
+ t_1977_2009 |   -.057261   .0590002    -0.97   0.332    -.1728993    .0583773
+ t_1977_2010 |  -.1338921   .0369666    -3.62   0.000    -.2063453    -.061439
+ t_1977_2011 |  -.1108093    .043238    -2.56   0.010    -.1955541   -.0260645
+ t_1977_2012 |  -.1735721   .0639732    -2.71   0.007    -.2989574   -.0481868
+ t_1977_2013 |  -.1859733   .0352864    -5.27   0.000    -.2551333   -.1168133
+ t_1977_2014 |  -.2388016   .0277706    -8.60   0.000     -.293231   -.1843721
+ t_1977_2015 |   -.148439   .1060268    -1.40   0.162    -.3562476    .0593696
+ t_1977_2016 |  -.1331455   .0541238    -2.46   0.014    -.2392262   -.0270648
+-------------+----------------------------------------------------------------
+g1986        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |   .1578996   .0465656     3.39   0.001     .0666326    .2491665
+ t_1977_1978 |  -.1339432   .0587819    -2.28   0.023    -.2491537   -.0187327
+ t_1978_1979 |   .0191698   .0618324     0.31   0.757    -.1020194     .140359
+ t_1979_1980 |   .3955733    .044842     8.82   0.000     .3076846     .483462
+ t_1980_1981 |   -.479634   .0225383   -21.28   0.000    -.5238082   -.4354598
+ t_1981_1982 |   .0304877    .038191     0.80   0.425    -.0443653    .1053406
+ t_1982_1983 |   .0541172   .0446127     1.21   0.225     -.033322    .1415564
+ t_1983_1984 |   .0099073   .0129602     0.76   0.445    -.0154943    .0353089
+ t_1984_1985 |  -.0179757    .029045    -0.62   0.536    -.0749028    .0389514
+ t_1985_1986 |   .0482995   .0290228     1.66   0.096    -.0085841    .1051831
+ t_1985_1987 |  -.0177423   .0495619    -0.36   0.720    -.1148818    .0793973
+ t_1985_1988 |    .014547   .0494927     0.29   0.769    -.0824569     .111551
+ t_1985_1989 |   .0203726    .036908     0.55   0.581    -.0519658     .092711
+ t_1985_1990 |   .0584422   .0546527     1.07   0.285    -.0486752    .1655595
+ t_1985_1991 |  -.0071959   .0548049    -0.13   0.896    -.1146114    .1002196
+ t_1985_1992 |    .103943   .0693457     1.50   0.134    -.0319721    .2398581
+ t_1985_1993 |   .2185061   .0606693     3.60   0.000     .0995964    .3374157
+ t_1985_1994 |   .1910177   .0555955     3.44   0.001     .0820526    .2999828
+ t_1985_1995 |   .1624152    .048779     3.33   0.001     .0668101    .2580204
+ t_1985_1996 |   .1689384   .0667267     2.53   0.011     .0381564    .2997204
+ t_1985_1997 |   .2235336   .0258636     8.64   0.000     .1728419    .2742253
+ t_1985_1998 |   .2035562    .045181     4.51   0.000      .115003    .2921093
+ t_1985_1999 |   .1532571   .0565325     2.71   0.007     .0424555    .2640588
+ t_1985_2000 |    .121134   .0384381     3.15   0.002     .0457967    .1964713
+ t_1985_2001 |   .1906528   .0433826     4.39   0.000     .1056245    .2756811
+ t_1985_2002 |   .2584746   .0636785     4.06   0.000      .133667    .3832823
+ t_1985_2003 |   .1937449   .0461469     4.20   0.000     .1032986    .2841911
+ t_1985_2004 |   .0734106   .0221224     3.32   0.001     .0300515    .1167697
+ t_1985_2005 |  -.0686478   .0451546    -1.52   0.128    -.1571491    .0198535
+ t_1985_2006 |  -.0352033   .0704414    -0.50   0.617    -.1732659    .1028593
+ t_1985_2007 |   .1387942   .0777345     1.79   0.074    -.0135627    .2911511
+ t_1985_2008 |   .0068396   .0458326     0.15   0.881    -.0829907    .0966699
+ t_1985_2009 |  -.0312491   .0498254    -0.63   0.531    -.1289051     .066407
+ t_1985_2010 |   .0498624   .0356306     1.40   0.162    -.0199723     .119697
+ t_1985_2011 |   .0733454   .0620743     1.18   0.237    -.0483179    .1950088
+ t_1985_2012 |   .3105524   .0638465     4.86   0.000     .1854157    .4356892
+ t_1985_2013 |   .2154313   .0983666     2.19   0.029     .0226363    .4082263
+ t_1985_2014 |   .2655735   .0295822     8.98   0.000     .2075936    .3235535
+ t_1985_2015 |    .339588    .085673     3.96   0.000      .171672     .507504
+ t_1985_2016 |   .2355316   .0680013     3.46   0.001     .1022515    .3688117
+-------------+----------------------------------------------------------------
+g1992        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |  -.1058572   .0465656    -2.27   0.023    -.1971241   -.0145902
+ t_1977_1978 |  -.0602716   .0587819    -1.03   0.305    -.1754821    .0549389
+ t_1978_1979 |   .0581682   .0618324     0.94   0.347     -.063021    .1793574
+ t_1979_1980 |  -.0128396    .044842    -0.29   0.775    -.1007283     .075049
+ t_1980_1981 |  -.0139203   .0225383    -0.62   0.537    -.0580945    .0302539
+ t_1981_1982 |  -.0451194    .038191    -1.18   0.237    -.1199724    .0297336
+ t_1982_1983 |    .010195   .0446127     0.23   0.819    -.0772442    .0976342
+ t_1983_1984 |   .0552555   .0129602     4.26   0.000     .0298539     .080657
+ t_1984_1985 |  -.1155502    .029045    -3.98   0.000    -.1724773   -.0586231
+ t_1985_1986 |   .2323544   .0290228     8.01   0.000     .1754708     .289238
+ t_1986_1987 |  -.1621037   .0444991    -3.64   0.000    -.2493203   -.0748871
+ t_1987_1988 |  -.1016603   .0323994    -3.14   0.002    -.1651619   -.0381587
+ t_1988_1989 |   .1026617   .0414336     2.48   0.013     .0214533    .1838701
+ t_1989_1990 |   .1181001   .0271453     4.35   0.000     .0648963     .171304
+ t_1990_1991 |  -.0795629   .0304272    -2.61   0.009     -.139199   -.0199268
+ t_1991_1992 |  -.0087216   .0747119    -0.12   0.907    -.1551542    .1377109
+ t_1991_1993 |    .016367   .0887917     0.18   0.854    -.1576616    .1903955
+ t_1991_1994 |   .2646367   .0956175     2.77   0.006     .0772298    .4520436
+ t_1991_1995 |   .3093129   .0825075     3.75   0.000     .1476011    .4710246
+ t_1991_1996 |   .3152867    .088658     3.56   0.000     .1415203    .4890531
+ t_1991_1997 |   .2555204   .0456849     5.59   0.000     .1659797    .3450611
+ t_1991_1998 |   .3190896   .0585955     5.45   0.000     .2042446    .4339346
+ t_1991_1999 |   .2585057   .0498551     5.19   0.000     .1607914    .3562199
+ t_1991_2000 |   .3230534   .0495939     6.51   0.000     .2258512    .4202557
+ t_1991_2001 |   .4700392   .0446492    10.53   0.000     .3825284      .55755
+ t_1991_2002 |   .4464525   .0604566     7.38   0.000     .3279598    .5649452
+ t_1991_2003 |   .3656586   .0425943     8.58   0.000     .2821753    .4491419
+ t_1991_2004 |      .4033   .0488686     8.25   0.000     .3075193    .4990806
+ t_1991_2005 |   .4236537    .048811     8.68   0.000      .327986    .5193215
+ t_1991_2006 |   .6460645   .0663037     9.74   0.000     .5161117    .7760173
+ t_1991_2007 |    .478696   .0931083     5.14   0.000     .2962071    .6611848
+ t_1991_2008 |   .4584507   .0653225     7.02   0.000      .330421    .5864804
+ t_1991_2009 |   .3628986   .0822524     4.41   0.000     .2016868    .5241105
+ t_1991_2010 |   .3471872   .0702106     4.94   0.000      .209577    .4847974
+ t_1991_2011 |   .2762893   .0889731     3.11   0.002     .1019053    .4506733
+ t_1991_2012 |   .2795328   .1034243     2.70   0.007     .0768248    .4822408
+ t_1991_2013 |   .4369428   .1293478     3.38   0.001     .1834257    .6904599
+ t_1991_2014 |   .2123059   .0633465     3.35   0.001      .088149    .3364628
+ t_1991_2015 |   .2535523    .087168     2.91   0.004     .0827063    .4243984
+ t_1991_2016 |   .1793054   .1044795     1.72   0.086    -.0254706    .3840814
+-------------+----------------------------------------------------------------
+g1998        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |  -.0424047   .0465656    -0.91   0.362    -.1336716    .0488622
+ t_1977_1978 |   .0401815   .0587819     0.68   0.494     -.075029     .155392
+ t_1978_1979 |  -.0007213   .0618324    -0.01   0.991    -.1219105    .1204679
+ t_1979_1980 |  -.0052818    .044842    -0.12   0.906    -.0931704    .0826069
+ t_1980_1981 |   .0750089   .0225383     3.33   0.001     .0308347    .1191831
+ t_1981_1982 |  -.1020997    .038191    -2.67   0.008    -.1769526   -.0272467
+ t_1982_1983 |   .1162335   .0446127     2.61   0.009     .0287942    .2036727
+ t_1983_1984 |  -.0208102   .0129602    -1.61   0.108    -.0462118    .0045914
+ t_1984_1985 |  -.0369943    .029045    -1.27   0.203    -.0939214    .0199328
+ t_1985_1986 |   .1332269   .0290228     4.59   0.000     .0763433    .1901105
+ t_1986_1987 |   .0415595   .0444991     0.93   0.350    -.0456571    .1287761
+ t_1987_1988 |    .093317   .0323994     2.88   0.004     .0298154    .1568186
+ t_1988_1989 |  -.0771114   .0414336    -1.86   0.063    -.1583198     .004097
+ t_1989_1990 |   .0054642   .0271453     0.20   0.840    -.0477397     .058668
+ t_1990_1991 |   .0136138   .0304272     0.45   0.655    -.0460223    .0732499
+ t_1991_1992 |   .0415148   .0747119     0.56   0.578    -.1049177    .1879474
+ t_1992_1993 |  -.0388897   .0495105    -0.79   0.432    -.1359285    .0581491
+ t_1993_1994 |  -.0204957   .0354627    -0.58   0.563    -.0900015      .04901
+ t_1994_1995 |   .0078014   .0497408     0.16   0.875    -.0896888    .1052917
+ t_1995_1996 |   -.028814   .0301256    -0.96   0.339    -.0878592    .0302312
+ t_1996_1997 |  -.0430919   .0504366    -0.85   0.393    -.1419458    .0557621
+ t_1997_1998 |   .0980754   .0314422     3.12   0.002     .0364499     .159701
+ t_1997_1999 |   .0428566   .0488536     0.88   0.380    -.0528948     .138608
+ t_1997_2000 |   .0677505   .0293874     2.31   0.021     .0101523    .1253486
+ t_1997_2001 |   .1415296    .039352     3.60   0.000     .0644011    .2186581
+ t_1997_2002 |     .23766   .0486045     4.89   0.000      .142397    .3329231
+ t_1997_2003 |   .1856463   .0324532     5.72   0.000     .1220392    .2492534
+ t_1997_2004 |   .1441472    .012421    11.61   0.000     .1198024    .1684919
+ t_1997_2005 |   .1833473   .0266695     6.87   0.000     .1310762    .2356185
+ t_1997_2006 |   .2056778   .0471548     4.36   0.000     .1132562    .2980995
+ t_1997_2007 |   .2373254   .0524442     4.53   0.000     .1345366    .3401142
+ t_1997_2008 |    .325698   .0231633    14.06   0.000     .2802987    .3710973
+ t_1997_2009 |   .2606114   .0364766     7.14   0.000     .1891186    .3321042
+ t_1997_2010 |    .310877   .0219725    14.15   0.000     .2678116    .3539424
+ t_1997_2011 |   .3958602   .0415742     9.52   0.000     .3143762    .4773442
+ t_1997_2012 |   .4738081   .0498029     9.51   0.000     .3761964    .5714199
+ t_1997_2013 |   .4913276   .0768492     6.39   0.000      .340706    .6419492
+ t_1997_2014 |   .4683283   .0162572    28.81   0.000     .4364648    .5001918
+ t_1997_2015 |   .5168774   .0552191     9.36   0.000       .40865    .6251049
+ t_1997_2016 |   .4053056   .0527646     7.68   0.000     .3018889    .5087223
+-------------+----------------------------------------------------------------
+g2002        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |   .1477186   .0465656     3.17   0.002     .0564517    .2389856
+ t_1977_1978 |    .016086   .0587819     0.27   0.784    -.0991245    .1312965
+ t_1978_1979 |  -.1271658   .0618324    -2.06   0.040     -.248355   -.0059766
+ t_1979_1980 |  -.0294896    .044842    -0.66   0.511    -.1173783    .0583991
+ t_1980_1981 |   .0171516   .0225383     0.76   0.447    -.0270226    .0613258
+ t_1981_1982 |  -.0879809    .038191    -2.30   0.021    -.1628339   -.0131279
+ t_1982_1983 |  -.0753574   .0446127    -1.69   0.091    -.1627967    .0120818
+ t_1983_1984 |  -.0052218   .0129602    -0.40   0.687    -.0306234    .0201798
+ t_1984_1985 |  -.0600141    .029045    -2.07   0.039    -.1169412    -.003087
+ t_1985_1986 |   .1731112   .0290228     5.96   0.000     .1162275    .2299948
+ t_1986_1987 |   -.236681   .0444991    -5.32   0.000    -.3238976   -.1494644
+ t_1987_1988 |  -.0059714   .0323994    -0.18   0.854     -.069473    .0575302
+ t_1988_1989 |   .0231834   .0414336     0.56   0.576     -.058025    .1043918
+ t_1989_1990 |   .0825922   .0271453     3.04   0.002     .0293884    .1357961
+ t_1990_1991 |   -.079752   .0304272    -2.62   0.009    -.1393881   -.0201159
+ t_1991_1992 |   .0119062   .0747119     0.16   0.873    -.1345263    .1583388
+ t_1992_1993 |   -.043354   .0495105    -0.88   0.381    -.1403927    .0536848
+ t_1993_1994 |  -.0092791   .0354627    -0.26   0.794    -.0787848    .0602266
+ t_1994_1995 |   -.112713   .0497408    -2.27   0.023    -.2102032   -.0152227
+ t_1995_1996 |  -.0177578   .0301256    -0.59   0.556     -.076803    .0412874
+ t_1996_1997 |   .0003021   .0504366     0.01   0.995    -.0985519    .0991561
+ t_1997_1998 |   -.004694   .0314422    -0.15   0.881    -.0663196    .0569315
+ t_1998_1999 |  -.0074195   .0294709    -0.25   0.801    -.0651814    .0503424
+ t_1999_2000 |   .0755913   .0233976     3.23   0.001     .0297328    .1214498
+ t_2000_2001 |  -.0034257   .0218163    -0.16   0.875    -.0461848    .0393335
+ t_2001_2002 |   .0224932   .0191668     1.17   0.241     -.015073    .0600594
+ t_2001_2003 |   .0906889    .014924     6.08   0.000     .0614383    .1199395
+ t_2001_2004 |   .0248216   .0363524     0.68   0.495    -.0464278     .096071
+ t_2001_2005 |   .0074096   .0287321     0.26   0.796    -.0489042    .0637234
+ t_2001_2006 |   .1172939   .0326848     3.59   0.000     .0532328     .181355
+ t_2001_2007 |   .1241583    .051444     2.41   0.016     .0233299    .2249868
+ t_2001_2008 |   .0759053   .0539151     1.41   0.159    -.0297663    .1815769
+ t_2001_2009 |   .0601384   .0651431     0.92   0.356    -.0675398    .1878166
+ t_2001_2010 |   .2311705   .0530707     4.36   0.000     .1271539    .3351872
+ t_2001_2011 |   .2859797   .0548874     5.21   0.000     .1784025     .393557
+ t_2001_2012 |   .2069409   .0779079     2.66   0.008     .0542443    .3596376
+ t_2001_2013 |    .201149   .0871189     2.31   0.021     .0303991     .371899
+ t_2001_2014 |   .1051624   .0461957     2.28   0.023     .0146205    .1957044
+ t_2001_2015 |   .1358787   .0559596     2.43   0.015     .0261999    .2455574
+ t_2001_2016 |   .0193609   .0620495     0.31   0.755    -.1022538    .1409757
+-------------+----------------------------------------------------------------
+g2005        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |          0  (omitted)
+ t_1977_1978 |          0  (omitted)
+ t_1978_1979 |          0  (omitted)
+ t_1979_1980 |          0  (omitted)
+ t_1980_1981 |          0  (omitted)
+ t_1981_1982 |          0  (omitted)
+ t_1982_1983 |          0  (omitted)
+ t_1983_1984 |          0  (omitted)
+ t_1984_1985 |          0  (omitted)
+ t_1985_1986 |          0  (omitted)
+ t_1986_1987 |          0  (omitted)
+ t_1987_1988 |          0  (omitted)
+ t_1988_1989 |          0  (omitted)
+ t_1989_1990 |          0  (omitted)
+ t_1990_1991 |          0  (omitted)
+ t_1991_1992 |          0  (omitted)
+ t_1992_1993 |          0  (omitted)
+ t_1993_1994 |          0  (omitted)
+ t_1994_1995 |          0  (omitted)
+ t_1995_1996 |          0  (omitted)
+ t_1996_1997 |          0  (omitted)
+ t_1997_1998 |          0  (omitted)
+ t_1998_1999 |          0  (omitted)
+ t_1999_2000 |          0  (omitted)
+ t_2000_2001 |          0  (omitted)
+ t_2001_2002 |          0  (omitted)
+ t_2002_2003 |          0  (omitted)
+ t_2003_2004 |          0  (omitted)
+ t_2004_2005 |   .1186061   .0292657     4.05   0.000     .0612464    .1759659
+ t_2004_2006 |    .091582   .0393971     2.32   0.020      .014365    .1687989
+ t_2004_2007 |    .063588    .040443     1.57   0.116    -.0156787    .1428548
+ t_2004_2008 |   .0791002   .0317738     2.49   0.013     .0168246    .1413757
+ t_2004_2009 |   -.006362   .0598447    -0.11   0.915    -.1236555    .1109315
+ t_2004_2010 |  -.1036697   .0409199    -2.53   0.011    -.1838711   -.0234682
+ t_2004_2011 |  -.1280221   .0473148    -2.71   0.007    -.2207573   -.0352869
+ t_2004_2012 |  -.0815516   .0685597    -1.19   0.234    -.2159262     .052823
+ t_2004_2013 |  -.0121218   .0695114    -0.17   0.862    -.1483617    .1241182
+ t_2004_2014 |    .138636    .064251     2.16   0.031     .0127063    .2645656
+ t_2004_2015 |   .2722538   .0720165     3.78   0.000      .131104    .4134035
+ t_2004_2016 |   .2233283   .0636022     3.51   0.000     .0986703    .3479862
+-------------+----------------------------------------------------------------
+g2007        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |          0  (omitted)
+ t_1977_1978 |          0  (omitted)
+ t_1978_1979 |          0  (omitted)
+ t_1979_1980 |          0  (omitted)
+ t_1980_1981 |   .0832475   .0225383     3.69   0.000     .0390733    .1274217
+ t_1981_1982 |  -.1547199    .038191    -4.05   0.000    -.2295729    -.079867
+ t_1982_1983 |   .0853593   .0446127     1.91   0.056    -.0020799    .1727986
+ t_1983_1984 |  -.2214713   .0129602   -17.09   0.000    -.2468728   -.1960697
+ t_1984_1985 |   .0315176    .029045     1.09   0.278    -.0254095    .0884447
+ t_1985_1986 |    .258218   .0290228     8.90   0.000     .2013344    .3151016
+ t_1986_1987 |  -.1817253   .0444991    -4.08   0.000    -.2689419   -.0945087
+ t_1987_1988 |   .0414701   .0323994     1.28   0.201    -.0220316    .1049717
+ t_1988_1989 |   .0918082   .0414336     2.22   0.027     .0105998    .1730165
+ t_1989_1990 |    .100219   .0271453     3.69   0.000     .0470151    .1534228
+ t_1990_1991 |  -.0560911   .0304272    -1.84   0.065    -.1157272     .003545
+ t_1991_1992 |   .0255894   .0747119     0.34   0.732    -.1208431     .172022
+ t_1992_1993 |  -.1573805   .0495105    -3.18   0.001    -.2544193   -.0603418
+ t_1993_1994 |    .109727   .0354627     3.09   0.002     .0402213    .1792328
+ t_1994_1995 |  -.0292889   .0497408    -0.59   0.556    -.1267791    .0682014
+ t_1995_1996 |   .0098156   .0301256     0.33   0.745    -.0492296    .0688607
+ t_1996_1997 |  -.0370557   .0504366    -0.73   0.463    -.1359097    .0617983
+ t_1997_1998 |  -.0790237   .0314422    -2.51   0.012    -.1406492   -.0173981
+ t_1998_1999 |  -.0719485   .0294709    -2.44   0.015    -.1297104   -.0141867
+ t_1999_2000 |   .2572922   .0233976    11.00   0.000     .2114338    .3031507
+ t_2000_2001 |  -.0369961   .0218163    -1.70   0.090    -.0797552    .0057631
+ t_2001_2002 |  -.0354901   .0191668    -1.85   0.064    -.0730563    .0020761
+ t_2002_2003 |  -.1507105   .0244403    -6.17   0.000    -.1986125   -.1028084
+ t_2003_2004 |   .1051722   .0290793     3.62   0.000     .0481777    .1621666
+ t_2004_2005 |   .0911439   .0292657     3.11   0.002     .0337842    .1485036
+ t_2005_2006 |  -.0260133   .0478826    -0.54   0.587    -.1198615     .067835
+ t_2006_2007 |   .0850963   .0328543     2.59   0.010      .020703    .1494897
+ t_2006_2008 |   .0967695   .0556142     1.74   0.082    -.0122324    .2057714
+ t_2006_2009 |  -.1942619   .0695153    -2.79   0.005    -.3305095   -.0580144
+ t_2006_2010 |   -.380269     .05106    -7.45   0.000    -.4803448   -.2801932
+ t_2006_2011 |  -.3803775   .0458998    -8.29   0.000    -.4703393   -.2904156
+ t_2006_2012 |  -.1292874    .079134    -1.63   0.102    -.2843873    .0258124
+ t_2006_2013 |  -.1067641   .0599013    -1.78   0.075    -.2241684    .0106403
+ t_2006_2014 |  -.1806121   .0677403    -2.67   0.008    -.3133806   -.0478436
+ t_2006_2015 |  -.2584077   .0623668    -4.14   0.000    -.3806445    -.136171
+ t_2006_2016 |  -.3456638   .0591323    -5.85   0.000     -.461561   -.2297665
+-------------+----------------------------------------------------------------
+g2010        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |          0  (omitted)
+ t_1977_1978 |          0  (omitted)
+ t_1978_1979 |          0  (omitted)
+ t_1979_1980 |          0  (omitted)
+ t_1980_1981 |          0  (omitted)
+ t_1981_1982 |          0  (omitted)
+ t_1982_1983 |          0  (omitted)
+ t_1983_1984 |          0  (omitted)
+ t_1984_1985 |          0  (omitted)
+ t_1985_1986 |          0  (omitted)
+ t_1986_1987 |          0  (omitted)
+ t_1987_1988 |          0  (omitted)
+ t_1988_1989 |          0  (omitted)
+ t_1989_1990 |          0  (omitted)
+ t_1990_1991 |          0  (omitted)
+ t_1991_1992 |          0  (omitted)
+ t_1992_1993 |          0  (omitted)
+ t_1993_1994 |          0  (omitted)
+ t_1994_1995 |          0  (omitted)
+ t_1995_1996 |    .039266   .0301256     1.30   0.192    -.0197792    .0983111
+ t_1996_1997 |  -.0306983   .0504366    -0.61   0.543    -.1295522    .0681557
+ t_1997_1998 |   .0919389   .0314422     2.92   0.003     .0303134    .1535645
+ t_1998_1999 |  -.0868814   .0294709    -2.95   0.003    -.1446433   -.0291195
+ t_1999_2000 |   -.004303   .0233976    -0.18   0.854    -.0501615    .0415554
+ t_2000_2001 |    .048872   .0218163     2.24   0.025     .0061129    .0916312
+ t_2001_2002 |   .0314624   .0191668     1.64   0.101    -.0061038    .0690286
+ t_2002_2003 |  -.0034469   .0244403    -0.14   0.888     -.051349    .0444551
+ t_2003_2004 |  -.0582866   .0290793    -2.00   0.045    -.1152811   -.0012922
+ t_2004_2005 |   .0030814   .0292657     0.11   0.916    -.0542784    .0604411
+ t_2005_2006 |   .0978657   .0478826     2.04   0.041     .0040175    .1917139
+ t_2006_2007 |  -.0040655   .0328543    -0.12   0.902    -.0684589    .0603278
+ t_2007_2008 |   .0234634   .0406903     0.58   0.564    -.0562882     .103215
+ t_2008_2009 |  -.0229023   .0524408    -0.44   0.662    -.1256845    .0798799
+ t_2009_2010 |   .1047454   .0348099     3.01   0.003     .0365191    .1729716
+ t_2009_2011 |   .0517772   .0401636     1.29   0.197    -.0269419    .1304964
+ t_2009_2012 |   .0269463   .0292331     0.92   0.357    -.0303496    .0842422
+ t_2009_2013 |  -.0221811   .0581721    -0.38   0.703    -.1361964    .0918342
+ t_2009_2014 |   .0932744   .0304393     3.06   0.002     .0336145    .1529344
+ t_2009_2015 |   .1079855   .0560263     1.93   0.054    -.0018239     .217795
+ t_2009_2016 |    .053332   .0505311     1.06   0.291    -.0457071    .1523711
+-------------+----------------------------------------------------------------
+g2015        |
+ t_1973_1974 |          0  (omitted)
+ t_1974_1975 |          0  (omitted)
+ t_1975_1976 |          0  (omitted)
+ t_1976_1977 |          0  (omitted)
+ t_1977_1978 |          0  (omitted)
+ t_1978_1979 |          0  (omitted)
+ t_1979_1980 |          0  (omitted)
+ t_1980_1981 |          0  (omitted)
+ t_1981_1982 |          0  (omitted)
+ t_1982_1983 |          0  (omitted)
+ t_1983_1984 |          0  (omitted)
+ t_1984_1985 |          0  (omitted)
+ t_1985_1986 |          0  (omitted)
+ t_1986_1987 |          0  (omitted)
+ t_1987_1988 |          0  (omitted)
+ t_1988_1989 |          0  (omitted)
+ t_1989_1990 |          0  (omitted)
+ t_1990_1991 |          0  (omitted)
+ t_1991_1992 |          0  (omitted)
+ t_1992_1993 |          0  (omitted)
+ t_1993_1994 |          0  (omitted)
+ t_1994_1995 |          0  (omitted)
+ t_1995_1996 |          0  (omitted)
+ t_1996_1997 |          0  (omitted)
+ t_1997_1998 |          0  (omitted)
+ t_1998_1999 |          0  (omitted)
+ t_1999_2000 |          0  (omitted)
+ t_2000_2001 |          0  (omitted)
+ t_2001_2002 |          0  (omitted)
+ t_2002_2003 |          0  (omitted)
+ t_2003_2004 |          0  (omitted)
+ t_2004_2005 |   .1402214   .0292657     4.79   0.000     .0828617    .1975811
+ t_2005_2006 |   .0704995   .0478826     1.47   0.141    -.0233487    .1643478
+ t_2006_2007 |  -.0219462   .0328543    -0.67   0.504    -.0863395    .0424471
+ t_2007_2008 |  -.0976694   .0406903    -2.40   0.016     -.177421   -.0179179
+ t_2008_2009 |  -.1099876   .0524408    -2.10   0.036    -.2127697   -.0072054
+ t_2009_2010 |   .1237993   .0348099     3.56   0.000     .0555731    .1920255
+ t_2010_2011 |   .0447928   .0293824     1.52   0.127    -.0127956    .1023812
+ t_2011_2012 |   -.040728   .0383478    -1.06   0.288    -.1158883    .0344323
+ t_2012_2013 |   -.117913   .0567574    -2.08   0.038    -.2291555   -.0066705
+ t_2013_2014 |   .0283236   .0615368     0.46   0.645    -.0922863    .1489334
+ t_2014_2015 |   .1505574   .0426563     3.53   0.000     .0669526    .2341623
+ t_2014_2016 |  -.0402776    .038224    -1.05   0.292    -.1151953      .03464
+------------------------------------------------------------------------------
+Control: Never Treated
+
+See Callaway and Sant'Anna (2021) for details
+
+. if _rc == 0 {
+.     estat simple
+Average Treatment Effect on Treated
+------------------------------------------------------------------------------
+             | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         ATT |   .0772218   .0782163     0.99   0.324    -.0760794     .230523
+------------------------------------------------------------------------------
+.     matrix b_cs2 = r(b)
+.     matrix V_cs2 = r(V)
+.     scalar cs_nv_est = b_cs2[1,1]
+.     scalar cs_nv_se  = sqrt(V_cs2[1,1])
+. }
+
+. 
+. di ""
+
+
+. di "=== 6b. CS (Never Treated) ==="
+=== 6b. CS (Never Treated) ===
+
+. di "ATT: " cs_nv_est
+ATT: .07722176
+
+. di "SE:  " cs_nv_se
+SE:  .07821634
+
+. 
+. 
+. *==============================================================
+. * 7. DID_M (did_multiplegt_dyn)
+. *    R: get.didm.results()
+. *==============================================================
+. 
+. cap noi did_multiplegt_dyn `Y' unit_num year `D', ///
+>     effects(5000) placebo(0) cluster(unit_num) graph_off
+
+The number of effects requested is too large. The number of effects which can be estimated is at most 39. The command will therefore try to estimate 39 effect(s).
+
+
+--------------------------------------------------------------------------------
+             Estimation of treatment effects: Event-study effects
+--------------------------------------------------------------------------------
+
+             |  Estimate         SE      LB CI      UB CI          N  Switchers 
+-------------+------------------------------------------------------------------
+    Effect_1 |  .0486403   .0289741   -.008148   .1054286         88          9 
+    Effect_2 |  .0309458   .0274807  -.0229153    .084807         88          9 
+    Effect_3 |  .0520632   .0501238  -.0461776   .1503041         78          8 
+    Effect_4 |   .012112   .0633892  -.1121285   .1363524         77          8 
+    Effect_5 |  .0374926   .0713506  -.1023521   .1773373         76          8 
+    Effect_6 |  .0173263   .0610839   -.102396   .1370487         73          8 
+    Effect_7 |  .0323535   .0597855  -.0848239   .1495309         71          8 
+    Effect_8 |  .0585964   .0641392  -.0671142    .184307         62          7 
+    Effect_9 |  .0678445   .0821371  -.0931412   .2288301         59          7 
+   Effect_10 |  .1020236   .1101578  -.1138817   .3179289         58          7 
+   Effect_11 |  .1944497   .1158992  -.0327086   .4216079         47          6 
+   Effect_12 |  .1632156   .1095126  -.0514251   .3778564         47          6 
+   Effect_13 |  .1389222   .1269024  -.1098019   .3876464         36          5 
+   Effect_14 |  .1678525   .1317717  -.0904152   .4261202         36          5 
+   Effect_15 |  .2336042   .1491065  -.0586391   .5258475         35          5 
+   Effect_16 |   .286455   .1616598  -.0303924   .6033023         27          4 
+   Effect_17 |  .3190703   .1542712   .0167043   .6214362         26          4 
+   Effect_18 |  .2344646   .1442075  -.0481769   .5171062         26          4 
+   Effect_19 |  .1808388   .1195592  -.0534929   .4151705         26          4 
+   Effect_20 |  .0431984   .1067569  -.1660412    .252438         19          3 
+   Effect_21 |  .1203798   .1147756  -.1045762   .3453357         18          3 
+   Effect_22 |  .1952599   .1585013   -.115397   .5059167         17          3 
+   Effect_23 |  .0340085   .0863196  -.1351748   .2031919         17          3 
+   Effect_24 |  .0432486   .0977268  -.1482925   .2347896         17          3 
+   Effect_25 |  .0149984   .0938089  -.1688638   .1988605         16          3 
+   Effect_26 | -.0721173   .1061533   -.280174   .1359394         10          2 
+   Effect_27 |  .0943594   .1552905  -.2100043   .3987231         10          2 
+   Effect_28 |  .0159636    .137419  -.2533727      .2853         10          2 
+   Effect_29 |  .0233686   .1562083  -.2827941   .3295312         10          2 
+   Effect_30 |  .1108561   .1792257  -.2404198    .462132         10          2 
+   Effect_31 |   .016042   .1523835  -.2826242   .3147083         10          2 
+   Effect_32 |  -.057261   .0876393  -.2290309   .1145089          4          1 
+   Effect_33 | -.1338921   .1244794  -.3778673    .110083          4          1 
+   Effect_34 | -.1108093   .1096052  -.3256316    .104013          4          1 
+   Effect_35 | -.1735721    .169512  -.5058095   .1586653          4          1 
+   Effect_36 | -.1859733    .166755  -.5128072   .1408605          4          1 
+   Effect_37 | -.2388016   .2095864  -.6495833   .1719802          4          1 
+   Effect_38 |  -.148439   .1827242  -.5065718   .2096938          4          1 
+   Effect_39 | -.1331456   .1330033  -.3938272   .1275361          4          1 
+--------------------------------------------------------------------------------
+Test of joint nullity of the effects : p-value = 0
+
+
+--------------------------------------------------------------------------------
+               Average cumulative (total) effect per treatment unit
+--------------------------------------------------------------------------------
+
+             |  Estimate         SE      LB CI      UB CI          N     Switch  x Periods 
+-------------+-----------------------------------------------------------------------------
+  Av_tot_eff |  .0812865   .0711446  -.0581544   .2207274        491        160            
+--------------------------------------------------------------------------------
+Average number of time periods over which a treatment's effect is accumulated = 12.96875
+
+
+The development of this package was funded by the European Union (ERC, REALLYCREDIBLE,GA N°101043899).
+
+. 
+. if _rc == 0 {
+.     scalar didm_est = .
+.     scalar didm_se  = .
+.     * Intentar diferentes nombres de escalares
+.     cap scalar didm_est = e(effect_average)
+.     cap scalar didm_se  = e(se_effect_average)
+.     * Si no funciono, intentar desde e(b)
+.     if missing(scalar(didm_est)) {
+.         cap scalar didm_est = _b[Av_tot_eff]
+.         cap scalar didm_se  = _se[Av_tot_eff]
+.     }
+.     * Diagnostico
+.     di "DID_M estimate capturado: " scalar(didm_est)
+DID_M estimate capturado: .08128648
+.     ereturn list
+
+scalars:
+           e(Effect_1) =  .0486402830711621
+         e(N_effect_1) =  88
+  e(N_switchers_effec
+    t_1)               =  9
+        e(se_effect_1) =  .0289741431255635
+           e(Effect_2) =  .0309458372785765
+         e(N_effect_2) =  88
+  e(N_switchers_effec
+    t_2)               =  9
+        e(se_effect_2) =  .0274806895956884
+           e(Effect_3) =  .0520632194683832
+         e(N_effect_3) =  78
+  e(N_switchers_effec
+    t_3)               =  8
+        e(se_effect_3) =  .050123811269205
+           e(Effect_4) =  .0121119541033883
+         e(N_effect_4) =  77
+  e(N_switchers_effec
+    t_4)               =  8
+        e(se_effect_4) =  .063389150563666
+           e(Effect_5) =  .03749261462294
+         e(N_effect_5) =  76
+  e(N_switchers_effec
+    t_5)               =  8
+        e(se_effect_5) =  .0713506403117277
+  e(se_avg_total_effe
+    ct)                =  .0711446246413658
+  e(N_switchers_effec
+    t_average)         =  160
+  e(N_avg_total_effec
+    t)                 =  491
+      e(Av_tot_effect) =  .081286484204397
+     e(p_jointeffects) =  0
+       e(se_effect_39) =  .1330032961504137
+  e(N_switchers_effec
+    t_39)              =  1
+        e(N_effect_39) =  4
+          e(Effect_39) =  -.1331455567303826
+       e(se_effect_38) =  .1827241563014055
+  e(N_switchers_effec
+    t_38)              =  1
+        e(N_effect_38) =  4
+          e(Effect_38) =  -.1484390076468973
+       e(se_effect_37) =  .2095863842240258
+  e(N_switchers_effec
+    t_37)              =  1
+        e(N_effect_37) =  4
+          e(Effect_37) =  -.2388015704996446
+       e(se_effect_36) =  .1667550237402315
+  e(N_switchers_effec
+    t_36)              =  1
+        e(N_effect_36) =  4
+          e(Effect_36) =  -.1859733216902789
+       e(se_effect_35) =  .1695120079306497
+  e(N_switchers_effec
+    t_35)              =  1
+        e(N_effect_35) =  4
+          e(Effect_35) =  -.1735720985076007
+       e(se_effect_34) =  .1096052178493946
+  e(N_switchers_effec
+    t_34)              =  1
+        e(N_effect_34) =  4
+          e(Effect_34) =  -.1108092911103192
+       e(se_effect_33) =  .1244794027065086
+  e(N_switchers_effec
+    t_33)              =  1
+        e(N_effect_33) =  4
+          e(Effect_33) =  -.1338921294492834
+       e(se_effect_32) =  .087639324102646
+  e(N_switchers_effec
+    t_32)              =  1
+        e(N_effect_32) =  4
+          e(Effect_32) =  -.0572609954020556
+       e(se_effect_31) =  .1523835379407457
+  e(N_switchers_effec
+    t_31)              =  2
+        e(N_effect_31) =  10
+          e(Effect_31) =  .0160420372643892
+       e(se_effect_30) =  .1792256796738766
+  e(N_switchers_effec
+    t_30)              =  2
+        e(N_effect_30) =  10
+          e(Effect_30) =  .1108560807564679
+       e(se_effect_29) =  .156208298077005
+  e(N_switchers_effec
+    t_29)              =  2
+        e(N_effect_29) =  10
+          e(Effect_29) =  .0233685812529396
+       e(se_effect_28) =  .1374190212891788
+  e(N_switchers_effec
+    t_28)              =  2
+        e(N_effect_28) =  10
+          e(Effect_28) =  .015963638530058
+       e(se_effect_27) =  .1552904608899357
+  e(N_switchers_effec
+    t_27)              =  2
+        e(N_effect_27) =  10
+          e(Effect_27) =  .094359386493178
+       e(se_effect_26) =  .1061533249629588
+  e(N_switchers_effec
+    t_26)              =  2
+        e(N_effect_26) =  10
+          e(Effect_26) =  -.0721173431066906
+       e(se_effect_25) =  .0938089419114553
+  e(N_switchers_effec
+    t_25)              =  3
+        e(N_effect_25) =  16
+          e(Effect_25) =  .0149983746163985
+       e(se_effect_24) =  .097726817621322
+  e(N_switchers_effec
+    t_24)              =  3
+        e(N_effect_24) =  17
+          e(Effect_24) =  .0432485732085565
+       e(se_effect_23) =  .0863196171320483
+  e(N_switchers_effec
+    t_23)              =  3
+        e(N_effect_23) =  17
+          e(Effect_23) =  .0340085169848274
+       e(se_effect_22) =  .1585013048343284
+  e(N_switchers_effec
+    t_22)              =  3
+        e(N_effect_22) =  17
+          e(Effect_22) =  .1952598866294412
+       e(se_effect_21) =  .1147755594088528
+  e(N_switchers_effec
+    t_21)              =  3
+        e(N_effect_21) =  18
+          e(Effect_21) =  .1203797599848579
+       e(se_effect_20) =  .1067568600685401
+  e(N_switchers_effec
+    t_20)              =  3
+        e(N_effect_20) =  19
+          e(Effect_20) =  .043198368347743
+       e(se_effect_19) =  .1195591866796419
+  e(N_switchers_effec
+    t_19)              =  4
+        e(N_effect_19) =  26
+          e(Effect_19) =  .1808388077599161
+       e(se_effect_18) =  .1442075240354174
+  e(N_switchers_effec
+    t_18)              =  4
+        e(N_effect_18) =  26
+          e(Effect_18) =  .2344646243488087
+       e(se_effect_17) =  .1542711769953951
+  e(N_switchers_effec
+    t_17)              =  4
+        e(N_effect_17) =  26
+          e(Effect_17) =  .3190702972385813
+       e(se_effect_16) =  .161659786069077
+  e(N_switchers_effec
+    t_16)              =  4
+        e(N_effect_16) =  27
+          e(Effect_16) =  .2864549614708213
+       e(se_effect_15) =  .1491064793499864
+  e(N_switchers_effec
+    t_15)              =  5
+        e(N_effect_15) =  35
+          e(Effect_15) =  .2336042089497342
+       e(se_effect_14) =  .1317716778333559
+  e(N_switchers_effec
+    t_14)              =  5
+        e(N_effect_14) =  36
+          e(Effect_14) =  .1678524994674851
+       e(se_effect_13) =  .1269024252893195
+  e(N_switchers_effec
+    t_13)              =  5
+        e(N_effect_13) =  36
+          e(Effect_13) =  .1389222397085498
+       e(se_effect_12) =  .1095125968304922
+  e(N_switchers_effec
+    t_12)              =  6
+        e(N_effect_12) =  47
+          e(Effect_12) =  .1632156288799118
+       e(se_effect_11) =  .1158992080107496
+  e(N_switchers_effec
+    t_11)              =  6
+        e(N_effect_11) =  47
+          e(Effect_11) =  .194449662723962
+       e(se_effect_10) =  .1101578063412155
+  e(N_switchers_effec
+    t_10)              =  7
+        e(N_effect_10) =  58
+          e(Effect_10) =  .1020236118860981
+        e(se_effect_9) =  .0821370510524458
+  e(N_switchers_effec
+    t_9)               =  7
+         e(N_effect_9) =  59
+           e(Effect_9) =  .0678444504326976
+        e(se_effect_8) =  .0641392218209104
+  e(N_switchers_effec
+    t_8)               =  7
+         e(N_effect_8) =  62
+           e(Effect_8) =  .0585964061319828
+        e(se_effect_7) =  .0597854988323817
+  e(N_switchers_effec
+    t_7)               =  8
+         e(N_effect_7) =  71
+           e(Effect_7) =  .0323534816065255
+        e(se_effect_6) =  .0610839490925899
+  e(N_switchers_effec
+    t_6)               =  8
+         e(N_effect_6) =  73
+           e(Effect_6) =  .0173263259451179
+
+macros:
+                e(cmd) : "did_multiplegt_dyn"
+         e(properties) : "b V"
+
+matrices:
+                  e(b) :  1 x 40
+                  e(V) :  40 x 40
+          e(variances) :  41 x 1
+          e(estimates) :  41 x 1
+
+functions:
+             e(sample)   
+. }
+
+. else {
+.     scalar didm_est = .
+.     scalar didm_se  = .
+. }
+
+. 
+. di ""
+
+
+. di "=== 7. DID_M ==="
+=== 7. DID_M ===
+
+. di "ATT: " didm_est
+ATT: .08128648
+
+. di "SE:  " didm_se
+SE:  .07114462
+
+. 
+. 
+. *==============================================================
+. * 8. IMPUTATION (Borusyak et al.)
+. *    R: fect.coef() -> fect(method="fe")
+. *==============================================================
+. 
+. * Nunca tratados necesitan FirstTreat = .
+. gen FT_imp = FirstTreat
+
+. replace FT_imp = . if FirstTreat == 0
+(246 real changes made, 246 to missing)
+
+. 
+. cap noi did_imputation `Y' unit_num year FT_imp, pretrend(5) minn(0)
+
+                                                           Number of obs = 534
+------------------------------------------------------------------------------
+polarization | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         tau |   .0823342   .0362729     2.27   0.023     .0112406    .1534279
+        pre1 |   .0018312    .036583     0.05   0.960    -.0698701    .0735325
+        pre2 |   .0199759   .0382965     0.52   0.602    -.0550838    .0950356
+        pre3 |   .0049607    .037077     0.13   0.894    -.0677089    .0776303
+        pre4 |  -.0399028   .0402451    -0.99   0.321    -.1187817     .038976
+        pre5 |  -.0231759   .0401014    -0.58   0.563    -.1017732    .0554214
+------------------------------------------------------------------------------
+
+. if _rc == 0 {
+.     scalar fect_est = _b[tau]
+.     scalar fect_se  = _se[tau]
+. }
+
+. else {
+.     scalar fect_est = .
+.     scalar fect_se  = .
+. }
+
+. 
+. di ""
+
+
+. di "=== 8. IMPUTATION ==="
+=== 8. IMPUTATION ===
+
+. di "ATT: " fect_est
+ATT: .08233425
+
+. di "SE:  " fect_se
+SE:  .03627294
+
+. 
+. drop FT_imp
+
+. 
+. 
+. *==============================================================
+. * 9. GUARDAR TODOS LOS RESULTADOS
+. *==============================================================
+. 
+. preserve
+
+. clear
+
+. set obs 8
+Number of observations (_N) was 0, now 8.
+
+. 
+. gen paper = "bischof"
+
+. gen str30 name = ""
+(8 missing values generated)
+
+. gen double estimate = .
+(8 missing values generated)
+
+. gen double se = .
+(8 missing values generated)
+
+. 
+. replace name = "Reported"     in 1
+(1 real change made)
+
+. replace name = "TWFE"         in 2
+(1 real change made)
+
+. replace name = "Sun_Abraham"  in 3
+(1 real change made)
+
+. replace name = "Stacked_DID"  in 4
+(1 real change made)
+
+. replace name = "CS_NotYet"    in 5
+(1 real change made)
+
+. replace name = "CS_Never"     in 6
+(1 real change made)
+
+. replace name = "DID_M"        in 7
+(1 real change made)
+
+. replace name = "Imputation"   in 8
+(1 real change made)
+
+. 
+. replace estimate = scalar(rep_est)    in 1
+(1 real change made)
+
+. replace estimate = scalar(twfe_est)   in 2
+(1 real change made)
+
+. replace estimate = scalar(sa_est)     in 3
+(1 real change made)
+
+. replace estimate = scalar(stack_est)  in 4
+(1 real change made)
+
+. replace estimate = scalar(cs_ny_est)  in 5
+(1 real change made)
+
+. replace estimate = scalar(cs_nv_est)  in 6
+(1 real change made)
+
+. replace estimate = scalar(didm_est)   in 7
+(1 real change made)
+
+. replace estimate = scalar(fect_est)   in 8
+(1 real change made)
+
+. 
+. replace se = scalar(rep_se)    in 1
+(1 real change made)
+
+. replace se = scalar(twfe_se)   in 2
+(1 real change made)
+
+. replace se = scalar(sa_se)     in 3
+(1 real change made)
+
+. replace se = scalar(stack_se)  in 4
+(1 real change made)
+
+. replace se = scalar(cs_ny_se)  in 5
+(1 real change made)
+
+. replace se = scalar(cs_nv_se)  in 6
+(1 real change made)
+
+. replace se = scalar(didm_se)   in 7
+(1 real change made)
+
+. replace se = scalar(fect_se)   in 8
+(1 real change made)
+
+. 
+. gen double lb = estimate - 1.96 * se
+
+. gen double ub = estimate + 1.96 * se
+
+. gen double z_score = estimate / se
+
+. 
+. save "$path/STATA/output/bischof_estimates.dta", replace
+file C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/output/bischof_estimates.dta saved
+
+. 
+. di ""
+
+
+. di "============================================"
+============================================
+
+. di "  RESULTADOS FINALES: Bischof & Wagner (2019)"
+  RESULTADOS FINALES: Bischof & Wagner (2019)
+
+. di "============================================"
+============================================
+
+. list name estimate se z_score, clean
+
+              name    estimate          se     z_score  
+  1.      Reported   .11616346    .0557759    2.082682  
+  2.          TWFE   .11747253   .05848825   2.0084807  
+  3.   Sun_Abraham   .07722176   .04402068   1.7542154  
+  4.   Stacked_DID   .12195478    .0611129   1.9955653  
+  5.     CS_NotYet    .0812865   .07180612   1.1320274  
+  6.      CS_Never   .07722176   .07821634   .98728427  
+  7.         DID_M   .08128648   .07114462   1.1425527  
+  8.    Imputation   .08233425   .03627294   2.2698532  
+
+. 
+. di ""
+
+
+. di "=== Normalizados (coef / reported_se) para Figura 4 ==="
+=== Normalizados (coef / reported_se) para Figura 4 ===
+
+. di "Reported (z):  " scalar(rep_est) / scalar(rep_se)
+Reported (z):  2.082682
+
+. di "TWFE:          " scalar(twfe_est) / scalar(rep_se)
+TWFE:          2.106152
+
+. di "Sun&Abraham:   " scalar(sa_est) / scalar(rep_se)
+Sun&Abraham:   1.3845004
+
+. di "Stacked DID:   " scalar(stack_est) / scalar(rep_se)
+Stacked DID:   2.1865138
+
+. di "CS (NotYet):   " scalar(cs_ny_est) / scalar(rep_se)
+CS (NotYet):   1.4573767
+
+. di "CS (Never):    " scalar(cs_nv_est) / scalar(rep_se)
+CS (Never):    1.3845004
+
+. di "DID_M:         " scalar(didm_est) / scalar(rep_se)
+DID_M:         1.4573764
+
+. di "Imputation:    " scalar(fect_est) / scalar(rep_se)
+Imputation:    1.4761617
+
+. 
+. restore
+
+. 
+end of do-file
+
+. cap log close _all

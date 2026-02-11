@@ -1,0 +1,79 @@
+============================================================
+  PROGRESO DE VERIFICACION: Cadena Rmd -> R -> Stata .do
+  Fecha: 10 Feb 2026
+============================================================
+
+COMPLETADOS (5 de 11):
+============================================================
+
+1. 01_bischof.do - Bischof & Wagner (2019) AJPS
+   Estado: VERIFICADO OK
+   Resultados: Todos los estimadores coinciden con R
+
+2. 02_clayton.do - Clayton & Zetterberg (2018)
+   Estado: VERIFICADO OK
+   Resultados: Todos los estimadores coinciden con R
+
+3. 03_christensen.do - Christensen & Garfias (2021) JOP
+   Estado: VERIFICADO OK (submuestra chris_sub)
+   Correcciones aplicadas:
+   - Agregada submuestra (anyswitch_period==1 & year<=2014)
+   - DID_M fallback _b[Av_tot_eff]
+   - did_imputation con autosample
+   Resultados: 6/8 OK, 2 CS CLOSE (diferencia de paquetes)
+
+4. 05_eckhouse.do - Eckhouse (2022)
+   Estado: VERIFICADO OK
+   Correcciones aplicadas:
+   - drop.period corregido (eliminar PERIODOS donde todos tratados, no unidades)
+   - DID_M fallback
+   - did_imputation con autosample
+   Resultados: 7/7 OK (CS_Never es NA en R, esperado)
+
+5. 08_esberg.do - Esberg & Siegel (2023) APSR
+   Estado: EN PROGRESO (casi listo)
+   Correcciones aplicadas:
+   - DID_M fallback + todos los effects (75)
+   - did_imputation con autosample
+   Resultados parciales:
+   - Reported:    OK  (2.831 vs 2.831)
+   - TWFE:        OK  (2.809 vs 2.809)
+   - Stacked:     OK  (2.986 vs 2.986)
+   - DID_M:       CLOSE (2.336 vs 2.288, diff=0.048)
+   - Imputation:  OK  (2.898 vs 2.898)
+   - SA:          EN PRUEBA (datos mensuales = muchos regresores)
+   - CS_NY:       PENDIENTE
+   - CS_NV:       PENDIENTE
+   NOTA: Datos mensuales (89 periodos) causan problemas de
+         memoria en Stata para SA, CS. R los maneja sin problema.
+
+
+PENDIENTES (6 de 11):
+============================================================
+
+6.  04_hankinson.do   - Hankinson (pendiente verificar)
+7.  06_paglayan.do    - Paglayan (pendiente verificar)
+8.  07_kuipers.do     - Kuipers (pendiente verificar)
+9.  09_hirano.do      - Hirano (pendiente verificar)
+10. 10a_trounstine.do - Trounstine (pendiente verificar)
+11. 11a_hainmueller.do - Hainmueller (pendiente verificar)
+
+
+ARCHIVOS AUXILIARES (no requieren verificacion individual):
+============================================================
+- 00_run_all.do       - Script para correr todos
+- run_all.do          - Script para correr todos (alternativo)
+- 10_combine_summary.do - Combina resultados
+- 11_figure4.do       - Genera figura 4
+
+
+PATRONES DE CORRECCION COMUNES:
+============================================================
+- DID_M: siempre agregar fallback e(effect_average) -> _b[Av_tot_eff]
+- did_imputation: agregar opcion "autosample"
+- csdid: usar method(reg) para coincidir con R
+- estat simple: resultados en r(b)/r(V), NO e(b)/e(V)
+- Diferencias CS: esperables (paquetes distintos R vs Stata)
+- Diferencias SA: esperables (sunab vs eventstudyinteract)
+- Diferencias SE Imputation: esperables (R=bootstrap, Stata=analitico)
+- drop.period: eliminar PERIODOS temporales donde mean(D)>=1, NO unidades

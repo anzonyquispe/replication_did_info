@@ -1,0 +1,229 @@
+-----------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/log_esberg_didm2.txt
+  log type:  text
+ opened on:  10 Feb 2026, 19:01:24
+
+. do "C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/08_esberg_didm2.do"
+
+. /* Test: DID_M para Esberg con TODOS los effects (75) */
+. 
+. clear all
+
+. set more off
+
+. cap set maxvar 32000
+
+. 
+. global path "C:/Users/Usuario/Downloads/dataverse_files/replication/replication"
+
+. cd "$path"
+C:\Users\Usuario\Downloads\dataverse_files\replication\replication
+
+. 
+. use "STATA/data_esberg.dta", clear
+
+. 
+. cap confirm string variable actorid
+
+. if _rc == 0 {
+.     encode actorid, gen(unit_num)
+.     drop actorid
+. }
+
+. else {
+.     gen unit_num = actorid
+. }
+
+. 
+. cap confirm string variable months
+
+. if _rc == 0 {
+.     encode months, gen(time_num)
+.     drop months
+. }
+
+. else {
+.     gen time_num = months
+. }
+
+. 
+. local Y "perc_foreign_policy"
+
+. local D "tweeted_exile"
+
+. local controls "log_tweets"
+
+. 
+. bysort unit_num: egen treat_mean = mean(`D')
+
+. drop if treat_mean == 1
+(596 observations deleted)
+
+. drop treat_mean
+
+. 
+. gen _ts = time_num if `D' == 1
+(19,737 missing values generated)
+
+. bysort unit_num: egen FirstTreat = min(_ts)
+(15,947 missing values generated)
+
+. replace FirstTreat = 0 if missing(FirstTreat)
+(15,947 real changes made)
+
+. drop _ts
+
+. 
+. gen rel_time = time_num - FirstTreat if FirstTreat > 0
+(15,947 missing values generated)
+
+. gen treat = (FirstTreat > 0)
+
+. 
+. * Calcular max effects real
+. summ rel_time if rel_time >= 0 & !missing(rel_time)
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+    rel_time |      2,158    18.60982    15.12515          0         75
+
+. local n_effects = r(max)
+
+. di "=== Comenzando DID_M con `n_effects' effects ==="
+=== Comenzando DID_M con 75 effects ===
+
+. 
+. cap noi did_multiplegt_dyn `Y' unit_num time_num `D', ///
+>     effects(`n_effects') placebo(0) cluster(unit_num) ///
+>     controls(`controls') graph_off
+
+
+--------------------------------------------------------------------------------
+             Estimation of treatment effects: Event-study effects
+--------------------------------------------------------------------------------
+
+             |  Estimate         SE      LB CI      UB CI          N  Switchers 
+-------------+------------------------------------------------------------------
+    Effect_1 |  .2246878   .4225644  -.6035232   1.052899       7046         67 
+    Effect_2 |  1.250022   .5171472   .2364316   2.263611       6955         67 
+    Effect_3 |  1.609922   .5865888    .460229   2.759615       6869         66 
+    Effect_4 |  .8588539   .4787079  -.0793965   1.797104       6785         66 
+    Effect_5 |  1.347403   .5888457    .193287    2.50152       6710         65 
+    Effect_6 |  1.882381   .6232484   .6608366   3.103926       6632         66 
+    Effect_7 |  1.576445   .5764053   .4467118   2.706179       6434         64 
+    Effect_8 |  1.178812    .655657   -.106252   2.463876       6195         62 
+    Effect_9 |  1.594864   .8021199   .0227377    3.16699       6161         63 
+   Effect_10 |  1.720426   .6484452   .4494969   2.991355       5954         61 
+   Effect_11 |   2.57813   1.183233   .2590356   4.897225       5739         59 
+   Effect_12 |  1.305802   .7424328  -.1493391   2.760944       5510         58 
+   Effect_13 |  1.705858   .6422061    .447157   2.964558       5267         52 
+   Effect_14 |  1.635442   .8548123  -.0399591   3.310843       5059         48 
+   Effect_15 |  1.959452   1.217775  -.4273427   4.346247       4836         47 
+   Effect_16 |  1.250652   .8214565  -.3593735   2.860677       4583         45 
+   Effect_17 |   2.32396   1.183359   .0046183   4.643302       4576         45 
+   Effect_18 |  2.134735   .7791854   .6075591    3.66191       4377         43 
+   Effect_19 |  2.903218   .7286976   1.474997   4.331439       3998         41 
+   Effect_20 |  4.592575   1.261443   2.120192   7.064957       4159         42 
+   Effect_21 |  4.668801   1.552074   1.626791    7.71081       3971         41 
+   Effect_22 |  6.144054   2.077186   2.072844   10.21526       3941         41 
+   Effect_23 |  4.139718   1.943672   .3301906   7.949245       3724         39 
+   Effect_24 |  5.541324   2.011305   1.599238   9.483409       3333         37 
+   Effect_25 |  3.102618   1.134406    .879224   5.326013       3483         38 
+   Effect_26 |  .9866977   1.003872  -.9808559   2.954251       3471         39 
+   Effect_27 |  1.537472   1.017939  -.4576517   3.532595       3277         38 
+   Effect_28 |  1.838303   1.269315   -.649508   4.326115       3268         37 
+   Effect_29 |  2.428701   1.334853  -.1875631   5.044966       3080         33 
+   Effect_30 |  1.711292   .9163354  -.0846925   3.507276       3049         33 
+   Effect_31 |   3.64975   1.416313   .8738286   6.425672       2880         31 
+   Effect_32 |  3.763256   1.352059   1.113268   6.413243       2710         28 
+   Effect_33 |  3.636813   1.598454   .5038995   6.769726       2513         26 
+   Effect_34 |  3.440069   1.998255  -.4764392   7.356577       2325         25 
+   Effect_35 |  4.505476   2.585088   -.561203   9.572155       2124         19 
+   Effect_36 |  3.409473    2.44297   -1.37866   8.197606       1912         12 
+   Effect_37 |  4.018522   2.212974  -.3188273   8.355872       1904         12 
+   Effect_38 |  2.571712   1.898618   -1.14951   6.292934       1881         12 
+   Effect_39 |   3.44539   2.332414  -1.126058   8.016838       1685         10 
+   Effect_40 |  3.775352   2.105076  -.3505213   7.901225       1675         10 
+   Effect_41 |   3.02409   1.323277   .4305147   5.617666       1665         10 
+   Effect_42 |  4.665864   2.025199   .6965467   8.635181       1643         10 
+   Effect_43 |   3.91125   2.400956  -.7945365   8.617036       1624         10 
+   Effect_44 |  2.499153   1.388019  -.2213149    5.21962       1617         10 
+   Effect_45 |  1.253391   1.184831  -1.068835   3.575618       1433          9 
+   Effect_46 |  1.602367   1.070086  -.4949633   3.699697       1276          8 
+   Effect_47 |  1.816795   1.430891  -.9876993   4.621289        954          6 
+   Effect_48 |  .3734467   1.370291  -2.312274   3.059168        939          6 
+   Effect_49 |  .2726539   .7005603  -1.100419   1.645727        925          6 
+   Effect_50 |  .7412544   1.128139  -1.469858   2.952367        919          6 
+   Effect_51 |  7.145738   5.147849  -2.943861   17.23534        764          5 
+   Effect_52 |  2.420839   1.646203  -.8056592   5.647338        776          5 
+   Effect_53 |  2.705059   3.366458  -3.893077   9.303195        604          4 
+   Effect_54 |  .3446855   1.196865  -2.001127   2.690498        743          5 
+   Effect_55 |  5.697824   4.120222  -2.377664   13.77331        739          5 
+   Effect_56 |   3.38043   3.272246  -3.033054   9.793914        727          5 
+   Effect_57 |  4.536721   2.890529  -1.128612   10.20205        591          4 
+   Effect_58 |  .6965691   1.026148  -1.314643   2.707781        584          4 
+   Effect_59 |  2.624237   1.723248  -.7532674   6.001741        576          4 
+   Effect_60 |  4.593387     3.2906   -1.85607   11.04284        560          4 
+   Effect_61 |  6.703581   5.245675  -3.577754   16.98492        557          4 
+   Effect_62 |  4.492827   2.516225  -.4388828   9.424536        543          4 
+   Effect_63 |  4.201207   3.198639   -2.06801   10.47042        545          4 
+   Effect_64 |  3.759065   2.820387  -1.768792   9.286922        549          4 
+   Effect_65 |  6.337127   5.369341  -4.186587   16.86084        540          4 
+   Effect_66 |  3.838556   2.863278  -1.773366   9.450478        403          3 
+   Effect_67 |  1.537334   1.442056  -1.289044   4.363712        396          3 
+   Effect_68 |   3.69468   2.387649  -.9850266   8.374386        393          3 
+   Effect_69 |  2.334055   2.578299  -2.719317   7.387428        393          3 
+   Effect_70 |  2.759934   2.748311  -2.626657   8.146525        396          3 
+   Effect_71 |  14.39699   10.15443  -5.505331   34.29932        263          2 
+   Effect_72 |   .601587   .7377852  -.8444454   2.047619        132          1 
+   Effect_73 |  9.080076   9.052142  -8.661796   26.82195        124          1 
+   Effect_74 | -1.106158   1.159679  -3.379087   1.166772        129          1 
+   Effect_75 |  .0254664   .2700679   -.503857   .5547898        129          1 
+--------------------------------------------------------------------------------
+Test of joint nullity of the effects : p-value = 2.535e-11
+
+
+--------------------------------------------------------------------------------
+               Average cumulative (total) effect per treatment unit
+--------------------------------------------------------------------------------
+
+             |  Estimate         SE      LB CI      UB CI          N     Switch  x Periods 
+-------------+-----------------------------------------------------------------------------
+  Av_tot_eff |  2.335619   .6117372   1.136636   3.534602      18431       1855            
+--------------------------------------------------------------------------------
+Average number of time periods over which a treatment's effect is accumulated = 19.143396
+
+
+The development of this package was funded by the European Union (ERC, REALLYCREDIBLE,GA N°101043899).
+
+. 
+. if _rc == 0 {
+.     scalar didm_est = .
+.     scalar didm_se  = .
+.     cap scalar didm_est = e(effect_average)
+.     cap scalar didm_se  = e(se_effect_average)
+.     if missing(scalar(didm_est)) {
+.         cap scalar didm_est = _b[Av_tot_eff]
+.         cap scalar didm_se  = _se[Av_tot_eff]
+.     }
+.     di ""
+
+.     di "=== DID_M (all effects) ==="
+=== DID_M (all effects) ===
+.     di "ATT: " scalar(didm_est)
+ATT: 2.3356186
+.     di "SE:  " scalar(didm_se)
+SE:  .61173719
+.     di "(R ref:    2.287520  SE: 0.525160)"
+(R ref:    2.287520  SE: 0.525160)
+. }
+
+. else {
+.     di "DID_M FALLO con rc = " _rc
+. }
+
+. 
+end of do-file
+
+.  cap log close _all

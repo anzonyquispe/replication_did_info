@@ -1,0 +1,14 @@
+load("/Users/xyq/Library/CloudStorage/Dropbox/ProjectZ/TSCS_practice/replication/output/estimates/beazer.RData")
+ls()
+names(tosave)
+tosave
+load("/Users/xyq/Library/CloudStorage/Dropbox/ProjectZ/TSCS_practice/replication/output/estimates/beazer_4.RData")
+ls()
+tosave
+output4
+load("/Users/xyq/Library/CloudStorage/Dropbox/ProjectZ/TSCS_practice/replication/output/tests/beazer_test.RData")
+ls
+ls()
+test.out
+load("/Users/xyq/Library/CloudStorage/Dropbox/ProjectZ/TSCS_practice/replication/output/estimates/beazer.RData")
+tosave

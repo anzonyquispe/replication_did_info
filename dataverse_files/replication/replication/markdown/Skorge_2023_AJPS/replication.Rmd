@@ -1,0 +1,236 @@
+---
+title: "Skorge (2023)"
+output:
+  pdf_document: 
+    latex_engine: xelatex
+  html_document:
+    df_print: paged
+toc: yes
+bibliography: ref_replication_papers.bib
+link-citations: yes
+---
+
+\newcommand{\red}[1]{\textcolor{red}{#1}}
+\newcommand{\blue}[1]{\textcolor{blue}{#1}}
+
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+knitr::opts_knit$set(root.dir = dirname(dirname(getwd())))
+```
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+set.seed(1346)
+source("code/supp_functions.R")
+source("code/supp_bacon.R")
+```
+
+```{r include = FALSE}
+knitr::opts_chunk$set(echo=FALSE)
+```
+
+## A First Look at Data
+
+The paper investigates the effects of proportional representation (PR) reform on the fraction of female voters, using Norway municipality-election year level panel data between 1910 and 1928. One of the main findings of this paper is that the PR reform``increased the fraction female voters by an average of 0.096 points for the reformed municipalities." (p398)
+
+\textbf{Model.} We focus on \textbf{Model 1 of Table 1} in the paper. The authors use a two-way fixed effects (TWFE) model and report robust standard errors clustering at the municipality level. 
+
+```{=latex}
+\begin{table}[!ht]
+    \centering
+    \caption{Replication Summary}
+    \begin{tabular}{ll}
+    \hline\hline
+        Unit of analysis & Municipality $\times$ election year \\ 
+        Treatment & PR reform \\ 
+        Outcome & Fraction of female voters \\ 
+        Treatment type & Staggered \\ 
+        Outcome type & Continous \\ 
+        Fixed Effects & Unit+Time \\ \hline
+    \end{tabular}
+\end{table}
+```
+
+
+\textbf{Plotting treatment status.} First, we plot the treatment status in the data. In the figure below, each column represents a time period (a year) and each row represents a unit (a municipality). The treatment has no reversals.
+
+
+```{r, skorge1, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+#Model 3, Table 2
+df <- readRDS("rawdata//Skorge_2023_AJPS.rds")
+y <- "relTurnoutW"
+d <- "prFrom10"
+df$neg_treatment <- as.numeric(df[,d]==0)
+d <- "neg_treatment"
+unit <- "muni."
+time <- "year"
+f <- c("muni.", "year")
+clust <- "muni." 
+controls <- c("log.elVotersT","relElVotersW","log.repsT","log.pop","log.popDens","relPopW")
+df$year <- as.numeric(factor(df$year))
+
+#View the outcome
+p.treatment <- panelview(Y=y, D=d, X=controls, index = f, data = df, 
+                         xlab = "Time Period", ylab = "Unit", 
+                         display.all = TRUE,gridOff = TRUE, by.timing = TRUE, 
+                         cex.legend=5, axis.lab = "time", cex.main = 10, 
+                         cex.lab = 10, axis.adjust = TRUE)
+```
+
+\textbf{Plotting the outcome variable.} We plot the trajectory of the outcome variable for each city. The observations under treated status are marked in blue.
+
+```{r,skorge2,warning=FALSE, results = "hide", message=FALSE, fig.height=5, fig.width=8, fig.align='center', cache=TRUE}
+#View the outcome
+p.outcome <- panelview(Y = y, D = d, X = controls, index = f, data = df, color = c( "blue", "gray60"), type="outcome", main="", xlab = "Time Period", 
+    ylab="Fraction of female voters", by.group =FALSE, 
+    cex.legend=3, cex.lab=3, cex.main.sub = 6)
+```
+
+## Point Estimates
+
+We first present the regression result following the authors' original specification. We then drop the always-treated units and apply two estimators: TWFE and the imputation method (FEct). The point estimates and their 95\% confidence intervals (CIs) are shown in the figure below. Throughout the analysis, we use blue and black bars to represent CIs based on cluster-robust SEs and cluster-bootstrapped CIs, respectively.
+
+\textit{Original Finding}
+
+```{r,skorge3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=TRUE}
+sol <- feols(relTurnoutW ~ neg_treatment+log.elVotersT+relElVotersW+log.repsT+log.pop+log.popDens+relPopW|muni.+year,
+             data = df,cluster = "muni.")
+summary(sol)
+```
+
+```{r,skorge3a,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=FALSE}
+est <- sol$coeftable[1,]
+est.out <- matrix(NA,nrow=1,ncol = 7)
+est.out[1,1] <- est[1]
+est.out[1,2] <- est[2]
+est.out[1,3] <- est[1] - 1.96*est[2]
+est.out[1,4] <- est[1] + 1.96*est[2]
+est.out[1,5] <- est.out[1,6] <- est.out[1,7] <- NA
+colnames(est.out) <- c("estimate","se","lb","ub","se.boot","lb.boot","ub.boot")
+report.est <- est.out
+```
+
+
+```{r,skorge.pre.process,warning=FALSE,  message=FALSE, fig.height=4, fig.width=5, fig.align='center', cache=TRUE, results='hide'}
+data.use<-data.preprocess(data = df, Y = y, D = d, X = controls, 
+                          index = f, cluster = f[1])
+```
+
+```{r,skorge.point.twfe1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est <- twfe.point.coef(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,skorge.point.twfe2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.2 <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,skorge.point.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est <- fect.coef(data=data.use, Y=y, D=d,X=controls,index = f)
+fect.point.est <- fect.point.est$point
+```
+
+
+```{r,skorge.point.compare,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=6, fig.align='center'}
+output_list <- list(report.est, twfe.point.est,twfe.point.est.2,fect.point.est)
+name_list <- c("Reported","Replicated","TWFE","FEct")
+g <- point_compare(output_list,name_list,xlim = c(0.5,4.5))
+```
+
+```{r,skorge.point.compare.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+tosave <- g[['data']]
+save(tosave,file = "./output//estimates//skorge.RData")
+```
+
+
+## Diagnostic Tests
+
+Based on FEct, we conduct the test for (no) carryover effects. 
+
+
+
+```{r,skorge.dynamic.carryover,warning=FALSE,  message=FALSE, cache=TRUE}
+out.fect <- fect(data = data.use, Y = y, D = d, 
+                           X = controls, index = f, 
+                           se = 1)
+out.fect.carryover <- fect(data = data.use, Y = y, D = d, 
+                           X = controls, index = f, 
+                           carryoverTest = T, carryover.period = c(1,2), se = 1)
+```
+
+
+
+
+```{r,skorge.dynamic.carryover.compare,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+g.fect.exit <- plot(out.fect,stats = "none",ylim = c(-0.25,0.05), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.8, cex.axis = 0.5,type = 'exit')
+g.carryover <- plot(out.fect.carryover,stats = "none",ylim = c(-0.25,0.05), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.8, cex.axis = 0.5)
+g.fect.exit
+g.carryover
+```
+
+```{r,skorge.dynamic.plot.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+g.fect.exit <- plot(out.fect,stats = "none",ylim = c(-0.25,0.05), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",type = 'exit')
+g.carryover <- plot(out.fect.carryover,stats = "none",ylim = c(-0.25,0.05), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "")
+```
+
+
+```{r,skorge.dynamic.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+index <- "skorge"
+try(ggsave(p.treatment,filename = paste0("graphs/panelview_treatment/",index,"_pv_tr.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.outcome,filename = paste0("graphs/panelview_outcome/",index,"_pv_outcome.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.twfe,filename = paste0("graphs/twfe/",index,"_twfe.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.fect,filename = paste0("graphs/fect/",index,"_fect.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect,filename = paste0("graphs/fect_entry/",index,"_fect_entry.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect.exit,filename = paste0("graphs/fect_exit/",index,"_fect_exit.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.placebo,filename = paste0("graphs/placebo/",index,"_placebo.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.carryover,filename = paste0("graphs/carryover/",index,"_carryover.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.balance,filename = paste0("graphs/fect_balance/",index,"_fect_balance.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.pm,filename = paste0("graphs/panelmatch/",index,"_pm.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect.loo,filename = paste0("graphs/fect_loo/",index,"_loo.png"),width = 5,height = 5),silent = T)
+
+try(ggsave(p.sa,filename = paste0("graphs/iw/",index,"_iw.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.stack,filename = paste0("graphs/stack/",index,"_stack.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.cs.1,filename = paste0("graphs/cs_notyet/",index,"_cs1.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.cs.2,filename = paste0("graphs/cs_never/",index,"_cs2.png"),width = 5,height = 5),silent = T)
+try(ggsave(bacon_plot,filename = paste0("graphs/bacon/",index,"_bacon.png"),width = 5,height = 5),silent = T)
+```
+
+```{r,skorge.save4,warning=FALSE,  message=FALSE, cache=TRUE}
+df <- df[complete.cases(df[,c(d,f,y,controls)]),]
+unit.mean <- aggregate(df[,d], list(df[,unit]), FUN=mean) 
+n.unit <- dim(unit.mean)[1]
+n.control <- sum(unit.mean[,2]==0)
+n.always <- sum(unit.mean[,2]==1)
+n.obs <- dim(df)[1]
+obs.always <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==1),1]),])[1]
+obs.control <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==0),1]),])[1]
+
+output4 <-  c(out.fect.carryover$est.avg[1,c(1,2)],n.unit,n.control,n.always,n.obs,obs.control,obs.always)
+names(output4) <- c("carryover.att","carryover.att.se","num.unit","unit.purecontrol","unit.always","num.obs","obs.purecontrol","obs.always")
+save(output4,file = "./output//estimates//skorge_4.RData")
+```
+
+\textbf{Test Statistics}
+
+```{r,skorge.test,warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+test.out <- rbind(NA, 
+                  NA,
+                  NA,
+                  NA,
+                  round(out.fect.carryover$test.out$carryover.p, digits = 3))
+rownames(test.out) <- c("F test", "Equivalence test (default)","Equivalence test (threshold=ATT)", "Placebo test", "Carryover effect test")
+colnames(test.out)<-c("p-value")
+print(test.out, digits = 3)
+save(test.out,file = paste0("output/tests/",index,"_test.RData"))
+```
+
+
+
+## Summary
+
+Since the exit timing of treated units does not vary, TWFE is robust to HTE, and the imputation estimator (FEct) produces a very similar estimate. Because there are no pre-treatment periods, we cannot assess the PT assumption using pre-treatment data. Using post-treatment data, however, the no-carryover-effect assumption appear plausible. 
+
+\newpage
+
+
+
+
+

@@ -1,0 +1,403 @@
+-----------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/log_esberg_sa2.txt
+  log type:  text
+ opened on:  10 Feb 2026, 19:15:54
+
+. do "C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/08_esberg_sa2.do"
+
+. /* Test: SA para Esberg - pre capado a -12, post COMPLETO (0 a max) */
+. 
+. clear all
+
+. set more off
+
+. cap set maxvar 32000
+
+. 
+. global path "C:/Users/Usuario/Downloads/dataverse_files/replication/replication"
+
+. cd "$path"
+C:\Users\Usuario\Downloads\dataverse_files\replication\replication
+
+. 
+. use "STATA/data_esberg.dta", clear
+
+. 
+. cap confirm string variable actorid
+
+. if _rc == 0 {
+.     encode actorid, gen(unit_num)
+.     drop actorid
+. }
+
+. else {
+.     gen unit_num = actorid
+. }
+
+. 
+. cap confirm string variable months
+
+. if _rc == 0 {
+.     encode months, gen(time_num)
+.     drop months
+. }
+
+. else {
+.     gen time_num = months
+. }
+
+. 
+. local Y "perc_foreign_policy"
+
+. local D "tweeted_exile"
+
+. local controls "log_tweets"
+
+. 
+. bysort unit_num: egen treat_mean = mean(`D')
+
+. drop if treat_mean == 1
+(596 observations deleted)
+
+. drop treat_mean
+
+. 
+. gen _ts = time_num if `D' == 1
+(19,737 missing values generated)
+
+. bysort unit_num: egen FirstTreat = min(_ts)
+(15,947 missing values generated)
+
+. replace FirstTreat = 0 if missing(FirstTreat)
+(15,947 real changes made)
+
+. drop _ts
+
+. 
+. gen rel_time = time_num - FirstTreat if FirstTreat > 0
+(15,947 missing values generated)
+
+. gen treat = (FirstTreat > 0)
+
+. 
+. gen never_treat = (FirstTreat == 0)
+
+. 
+. * Pre capado a -12, post COMPLETO
+. summ rel_time if treat == 1
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+    rel_time |      5,948    -13.0501    30.07507        -82         75
+
+. local tmin = max(r(min), -12)
+
+. local tmax = r(max)
+
+. di "Rango: `tmin' a `tmax' (pre capado, post completo)"
+Rango: -12 a 75 (pre capado, post completo)
+
+. 
+. local relvars ""
+
+. forvalues k = `tmin'/`tmax' {
+  2.     if `k' != -1 {
+  3.         gen _rt`=`k'+100' = (rel_time == `k')
+  4.         replace _rt`=`k'+100' = 0 if missing(_rt`=`k'+100')
+  5.         local relvars "`relvars' _rt`=`k'+100'"
+  6.     }
+  7. }
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+
+. 
+. local postvars ""
+
+. forvalues k = 0/`tmax' {
+  2.     local postvars "`postvars' _rt`=`k'+100'"
+  3. }
+
+. 
+. di "Numero de dummies: `: word count `relvars''"
+Numero de dummies: 87
+
+. di "=== Comenzando eventstudyinteract ==="
+=== Comenzando eventstudyinteract ===
+
+. 
+. eventstudyinteract `Y' `relvars' `controls', ///
+>     cohort(FirstTreat) control_cohort(never_treat) ///
+>     absorb(unit_num time_num) vce(cluster unit_num)
+(obs=5,948)
+
+IW estimates for dynamic effects                        Number of obs = 21,886
+Absorbing 2 HDFE groups                                 F(1633, 334)  =      .
+                                                        Prob > F      =      .
+                                                        R-squared     = 0.3563
+                                                        Adj R-squared = 0.2896
+                                                        Root MSE      = 3.6884
+                             (Std. err. adjusted for 335 clusters in unit_num)
+------------------------------------------------------------------------------
+             |               Robust
+perc_forei~y | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       _rt88 |   -.047292    .185344    -0.26   0.799    -.4118806    .3172967
+       _rt89 |  -.0090624   .2606755    -0.03   0.972     -.521835    .5037102
+       _rt90 |  -.1383001   .1553829    -0.89   0.374    -.4439526    .1673525
+       _rt91 |  -.2631861   .2758006    -0.95   0.341    -.8057112    .2793389
+       _rt92 |  -.3767365   .2521057    -1.49   0.136    -.8726517    .1191786
+       _rt93 |  -.1503129   .2373856    -0.63   0.527    -.6172722    .3166465
+       _rt94 |  -.2718299   .2567497    -1.06   0.290    -.7768801    .2332204
+       _rt95 |  -.0496908   .2702122    -0.18   0.854    -.5812231    .4818415
+       _rt96 |  -.0464502   .3173125    -0.15   0.884    -.6706332    .5777327
+       _rt97 |   .1809044   .3759085     0.48   0.631    -.5585422    .9203509
+       _rt98 |  -.0061655    .263805    -0.02   0.981    -.5250941    .5127631
+      _rt100 |   .1106216   .2905297     0.38   0.704    -.4608771    .6821203
+      _rt101 |   .1808736   .3826445     0.47   0.637    -.5718232    .9335705
+      _rt102 |   .1018155    .412675     0.25   0.805    -.7099541    .9135851
+      _rt103 |   .1439554    .298758     0.48   0.630     -.443729    .7316399
+      _rt104 |   .4509139   .4196004     1.07   0.283    -.3744788    1.276307
+      _rt105 |   .3075191   .4967525     0.62   0.536    -.6696387    1.284677
+      _rt106 |   .6093513   .3821642     1.59   0.112    -.1424008    1.361103
+      _rt107 |   .7049204   .3602806     1.96   0.051    -.0037847    1.413625
+      _rt108 |     .47435   .5151362     0.92   0.358    -.5389702     1.48767
+      _rt109 |   .5686849    .391364     1.45   0.147     -.201164    1.338534
+      _rt110 |   1.033604   .7626367     1.36   0.176    -.4665728     2.53378
+      _rt111 |   .3862092   .4551777     0.85   0.397    -.5091672    1.281586
+      _rt112 |   .8258001    .421416     1.96   0.051     -.003164    1.654764
+      _rt113 |   1.214626   .5635581     2.16   0.032     .1060551    2.323196
+      _rt114 |   1.118537   .8055784     1.39   0.166    -.4661104    2.703183
+      _rt115 |   .7175022   .4781296     1.50   0.134    -.2230227    1.658027
+      _rt116 |   1.191732   .7554201     1.58   0.116    -.2942489    2.677713
+      _rt117 |   1.344469   .5794229     2.32   0.021     .2046909    2.484247
+      _rt118 |   1.826345   .6351864     2.88   0.004     .5768753    3.075815
+      _rt119 |   2.688498   1.070437     2.51   0.012     .5828506    4.794145
+      _rt120 |    2.87611   1.256981     2.29   0.023     .4035131    5.348707
+      _rt121 |   3.607841   1.441535     2.50   0.013     .7722088    6.443473
+      _rt122 |   2.796205   1.274673     2.19   0.029     .2888061    5.303605
+      _rt123 |   3.658721   1.525005     2.40   0.017      .658896    6.658546
+      _rt124 |   1.776329   .7492739     2.37   0.018     .3024383     3.25022
+      _rt125 |   .7909413   .6768628     1.17   0.243    -.5405101    2.122393
+      _rt126 |   1.091954   .7212041     1.51   0.131    -.3267208    2.510629
+      _rt127 |   1.157914    .876806     1.32   0.188    -.5668438    2.882672
+      _rt128 |   1.269008   .9856244     1.29   0.199    -.6698054    3.207822
+      _rt129 |   .9818105   .8012539     1.23   0.221    -.5943295    2.557951
+      _rt130 |   2.427293    1.11289     2.18   0.030     .2381358    4.616451
+      _rt131 |   2.619118   1.155028     2.27   0.024     .3470712    4.891164
+      _rt132 |   2.830931   1.327922     2.13   0.034     .2187852    5.443076
+      _rt133 |   2.742255   1.476007     1.86   0.064    -.1611863    5.645696
+      _rt134 |   4.021788   2.015377     2.00   0.047     .0573568     7.98622
+      _rt135 |   2.947313    1.69181     1.74   0.082    -.3806324    6.275259
+      _rt136 |   3.227841   1.409297     2.29   0.023     .4556238    6.000057
+      _rt137 |   2.434942    1.50681     1.62   0.107     -.529093    5.398977
+      _rt138 |    3.19724   1.692488     1.89   0.060    -.1320401     6.52652
+      _rt139 |   2.645832   1.418522     1.87   0.063    -.1445322    5.436196
+      _rt140 |   3.085704   .9795092     3.15   0.002     1.158919    5.012488
+      _rt141 |   3.708477   1.012113     3.66   0.000     1.717558    5.699397
+      _rt142 |   2.743105   1.770055     1.55   0.122    -.7387567    6.224967
+      _rt143 |   1.978712   1.153557     1.72   0.087     -.290441    4.247866
+      _rt144 |   1.162625   1.367982     0.85   0.396    -1.528321     3.85357
+      _rt145 |   .7975186   1.283781     0.62   0.535    -1.727797    3.322835
+      _rt146 |    2.05186   .9701026     2.12   0.035     .1435792    3.960141
+      _rt147 |  -.4022703     1.6976    -0.24   0.813    -3.741605    2.937064
+      _rt148 |    .189742   1.323538     0.14   0.886    -2.413778    2.793262
+      _rt149 |   .4792641   1.163431     0.41   0.681    -1.809312     2.76784
+      _rt150 |   6.124266   2.861426     2.14   0.033     .4955787    11.75295
+      _rt151 |   2.783653   .8637711     3.22   0.001     1.084536    4.482771
+      _rt152 |   3.374746   2.087687     1.62   0.107    -.7319254    7.481418
+      _rt153 |   2.159341   1.745196     1.24   0.217     -1.27362    5.592303
+      _rt154 |   5.354508    2.57653     2.08   0.038     .2862373    10.42278
+      _rt155 |   5.447684   2.807047     1.94   0.053    -.0740354     10.9694
+      _rt156 |    5.59077   1.624932     3.44   0.001     2.394378    8.787162
+      _rt157 |   2.257696   1.772322     1.27   0.204    -1.228624    5.744015
+      _rt158 |   4.844775    2.42174     2.00   0.046     .0809886    9.608561
+      _rt159 |   7.202278   2.865351     2.51   0.012      1.56587    12.83869
+      _rt160 |   8.253648   3.388139     2.44   0.015     1.588866    14.91843
+      _rt161 |   6.263758   1.417363     4.42   0.000     3.475675    9.051841
+      _rt162 |   5.622369   2.182692     2.58   0.010     1.328813    9.915925
+      _rt163 |   5.574369   2.303933     2.42   0.016     1.042321    10.10642
+      _rt164 |    7.04678   3.561614     1.98   0.049     .0407579     14.0528
+      _rt165 |   5.207898   1.818205     2.86   0.004     1.631322    8.784475
+      _rt166 |   4.413568   2.479453     1.78   0.076     -.463745     9.29088
+      _rt167 |   6.050736   2.010549     3.01   0.003     2.095802    10.00567
+      _rt168 |   3.294062    1.91189     1.72   0.086    -.4668021    7.054927
+      _rt169 |   3.264257   2.262313     1.44   0.150    -1.185921    7.714435
+      _rt170 |   14.82218   .5447215    27.21   0.000     13.75066     15.8937
+      _rt171 |   1.686252   .4278969     3.94   0.000     .8445392    2.527964
+      _rt172 |   10.05324   .4092811    24.56   0.000     9.248142    10.85833
+      _rt173 |  -.2375874   .3842131    -0.62   0.537    -.9933699    .5181951
+      _rt174 |    .767867   .3620146     2.12   0.035     .0557511    1.479983
+      _rt175 |   4.034465   .3456169    11.67   0.000     3.354605    4.714326
+  log_tweets |   .0068591   .0136244     0.50   0.615    -.0199413    .0336594
+------------------------------------------------------------------------------
+
+. 
+. * ATT ponderado sobre TODOS los post
+. local n_post = `tmax' + 1
+
+. matrix _sa_wts = J(`n_post', 2, 0)
+
+. local _row = 1
+
+. forvalues k = 0/`tmax' {
+  2.     qui count if rel_time == `k'
+  3.     matrix _sa_wts[`_row', 1] = `k' + 100
+  4.     matrix _sa_wts[`_row', 2] = r(N)
+  5.     local _row = `_row' + 1
+  6. }
+
+. 
+. mata:
+------------------------------------------------- mata (type end to exit) ---------------------------------------------------------
+:     b = st_matrix("e(b_iw)")
+
+:     V = st_matrix("e(V_iw)")
+
+:     names = st_matrixcolstripe("e(b_iw)")
+
+:     wts = st_matrix("_sa_wts")
+
+: 
+:     w = J(1, cols(b), 0)
+
+:     total_n = 0
+
+:     for (j = 1; j <= rows(wts); j++) total_n = total_n + wts[j,2]
+
+: 
+:     for (i = 1; i <= cols(b); i++) {
+>         nm = strtrim(names[i, 2])
+>         if (substr(nm, 1, 3) == "_rt") {
+>             num = strtoreal(substr(nm, 4, .))
+>             if (num >= 100 & num < .) {
+>                 for (j = 1; j <= rows(wts); j++) {
+>                     if (wts[j,1] == num) {
+>                         w[i] = wts[j,2] / total_n
+>                         break
+>                     }
+>                 }
+>             }
+>         }
+>     }
+
+: 
+:     att = w * b'
+
+:     se_att = sqrt(w * V * w')
+
+: 
+:     st_numscalar("sa_est", att)
+
+:     st_numscalar("sa_se", se_att)
+
+: end
+-----------------------------------------------------------------------------------------------------------------------------------
+
+. matrix drop _sa_wts
+
+. 
+. di ""
+
+
+. di "=== SUN & ABRAHAM (pre -12, post completo) ==="
+=== SUN & ABRAHAM (pre -12, post completo) ===
+
+. di "ATT: " sa_est
+ATT: 1.4808493
+
+. di "SE:  " sa_se
+SE:  .3310472
+
+. di "(R ref:    2.220536  SE: 0.459717)"
+(R ref:    2.220536  SE: 0.459717)
+
+. 
+end of do-file
+
+.  cap log close _all

@@ -1,0 +1,202 @@
+---
+title: "Bisgaard and Slothuus (2018)"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+toc: yes
+bibliography: ref_replication_papers.bib
+link-citations: yes
+---
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+knitr::opts_knit$set(root.dir = dirname(dirname(getwd())))
+```
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+set.seed(1346)
+source("code/supp_functions.R")
+source("code/supp_bacon.R")
+```
+
+```{r include = FALSE}
+knitr::opts_chunk$set(echo=FALSE)
+```
+
+## A First Look at Data
+
+This paper investigates the effect of party cues on partisan perceptual gaps using individual-period panel survey data from Denmark. The paper finds that ``Partisans do appear to form more positive perceptions of economic reality if their party is in office." (p463).
+
+\textbf{Model.} We focus on \textbf{Table 1} in the paper. The authors use a a two-way fixed effects (TWFE) model and report robust standard errors clustered at the individual level. 
+
+
+```{=latex}
+\begin{table}[!ht]
+    \centering
+    \begin{tabular}{ll}
+    \hline\hline
+        Replication Summary &  \\\hline
+        Unit of analysis & Individual $\times$ period \\ 
+        Treatment & Party cues \\ 
+        Outcome & Partisan percenptual gaps \\ 
+        Treatment type & Classic \\ 
+        Outcome type & Continous \\ 
+        Fixed Effects & Unit+Time \\ \hline
+    \end{tabular}
+\end{table}
+```
+
+\textbf{Plotting treatment status.} First, we plot the treatment status in the data. In the figure below, each column represents a time period and each row represents a unit (an individual).
+
+
+```{r, bisgaard, warning=FALSE, results = "hide", message=FALSE, fig.height=3, fig.width=6, fig.align='center', cache=TRUE}
+df <- readRDS("rawdata//Bisgaard_Slothuus_2018_AJPS.rds")
+y <- "bi"
+d <- "treatment"
+unit<-"id"
+time<-"time"
+f <- c("id", "time")
+f_paper <- c("id", "time")
+clust <- "id"
+df[[unit]] <- as.numeric(as.factor(df[[unit]]))
+df[[time]] <- as.numeric(as.factor(df[[time]]))
+controls <- NULL
+p.treatment <- panelview(Y=y, D=d, X=controls, index = f, data = df, xlab = "Time Period", ylab = "Unit", display.all = TRUE,
+          gridOff = TRUE, by.timing = TRUE, cex.legend=5, cex.axis= 5, cex.main = 10, cex.lab = 5)
+
+```
+
+
+\textbf{Plotting the outcome variable.} We plot the outcomes for each individual. The observations of control units are represented in gray, while the untreated observations of ever-treated units are shown in light blue. The treated observations of ever-treated units are highlighted in deep blue.
+
+```{r,bisgaard2, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=6, fig.align='center',cache=TRUE}
+#View the outcome
+p.outcome <- panelview(Y=y, D=d, index=f, data=df, type="outcome", main="", 
+                  ylab="Partisan Perceptual Gaps", by.group=FALSE, outcome.type = "discrete",
+                  cex.legend=3, cex.lab=3, cex.main.sub = 6)
+```
+
+
+## Point Estimates
+
+We first present the regression result following the authors' original specification. We then drop the always-treated units (there is none in this case) and apply two estimators: TWFE and imputation estimator (FEct). The point estimates and their 95\% CIs are shown in the figure below. Throughout the analysis, we use blue and black bars to represent confidence intervals (CIs) based on cluster-robust SEs and cluster-bootstrapped CIs, respectively.
+
+\textit{Original Finding}
+
+```{r,bisgaard3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=6, fig.align='center', cache=TRUE,echo=TRUE}
+sol <- feols(bi~treatment|id+time,data = df,cluster = "id")
+summary(sol)
+```
+
+```{r,bisgaard3.output,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=FALSE}
+est <- sol$coeftable[1,]
+est.out <- matrix(NA,nrow=1,ncol = 7)
+est.out[1,1] <- est[1]
+est.out[1,2] <- est[2]
+est.out[1,3] <- est[1] - 1.96*est[2]
+est.out[1,4] <- est[1] + 1.96*est[2]
+est.out[1,5] <- est.out[1,6] <- est.out[1,7] <- NA
+colnames(est.out) <- c("estimate","se","lb","ub","se.boot","lb.boot","ub.boot")
+report.est <- est.out
+```
+
+
+```{r,bisgaard.pre.process,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', results='hide'}
+data.use <- data.preprocess(data=df,Y=y,D=d,X=controls,
+                            index = f, cluster = f[1])
+```
+
+```{r,bisgaard.point.twfe1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est <- twfe.point.coef(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,bisgaard.point.twfe2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.2 <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,bisgaard.point.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f)
+fect.point.est <- fect.point.est$point
+```
+
+```{r,bisgaard.point.compare,warning=FALSE,  message=FALSE, fig.height=3, fig.width=6, fig.align='center'}
+output_list <- list(est.out, twfe.point.est,twfe.point.est.2,fect.point.est)
+name_list <- c("Reported","Replicated","TWFE","FEct")
+g <- point_compare(output_list,name_list, ylim = c(-0.15,0.15))
+```
+
+```{r,bisgaard.point.compare.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+tosave <- g[['data']]
+save(tosave,file = "./output//estimates//bisgaard.RData")
+```
+
+As this data poses a classic difference-in-differences pattern, the TWFE and FEct estimator give the same result. The estimated ATT are statistically significant when cluster-robust SEs or cluster-bootstrap SEs are being used.
+
+
+
+## Dynamic Treatment Effects
+
+We then move onto estimating dynamic treatment effects (DTEs) and obtaining the following DTE/event-study plot using FEct. Because there is one pre-treatment period, TWFE is equivalent to FEct and DID. 
+
+
+```{r,bisgaard.dynamic.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.result <- fect.coef(data = data.use, Y=y,D=d,X = controls, index = f)
+```
+
+```{r,bisgaard.dynamic.plot,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+xlim <- c(0,1)
+ylim <- c(-0.2,0.1)
+p.fect <- get_plot(fect.result$dynamic,xlim = xlim,ylim = ylim,main = "FEct/DID")
+```
+
+```{r,bisgaard.dynamic.plot2,warning=FALSE,  message=FALSE, fig.height=3.5, fig.width=3.5, fig.align='center'}
+g.fect <- plot(fect.result$out, ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5,ylim = ylim)
+p.fect
+```
+
+```{r,bisgaard.dynamic.plot3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+g.fect <- plot(fect.result$out, ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",ylim = ylim)
+```
+
+```{r,bisgaard.dynamic.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+index <- "bisgaard"
+size <- 5
+try(ggsave(p.treatment,filename = paste0("graphs/panelview_treatment/",index,"_pv_tr.png"),width = size,height = size),silent = T)
+try(ggsave(p.outcome,filename = paste0("graphs/panelview_outcome/",index,"_pv_outcome.png"),width = size,height = size),silent = T)
+try(ggsave(p.twfe,filename = paste0("graphs/twfe/",index,"_twfe.png"),width = size,height = size),silent = T)
+try(ggsave(p.fect,filename = paste0("graphs/fect/",index,"_fect.png"),width = size,height = size),silent = T)
+try(ggsave(g.fect,filename = paste0("graphs/fect_entry/",index,"_fect_entry.png"),width = size,height = size),silent = T)
+try(ggsave(g.fect.exit,filename = paste0("graphs/fect_exit/",index,"_fect_exit.png"),width = size,height = size),silent = T)
+try(ggsave(g.placebo,filename = paste0("graphs/placebo/",index,"_placebo.png"),width = size,height = size),silent = T)
+try(ggsave(g.carryover,filename = paste0("graphs/carryover/",index,"_carryover.png"),width = size,height = size),silent = T)
+try(ggsave(p.balance,filename = paste0("graphs/fect_balance/",index,"_fect_balance.png"),width = size,height = size),silent = T)
+try(ggsave(p.pm,filename = paste0("graphs/panelmatch/",index,"_pm.png"),width = size,height = size),silent = T)
+
+try(ggsave(p.sa,filename = paste0("graphs/iw/",index,"_iw.png"),width = size,height = size),silent = T)
+try(ggsave(p.stack,filename = paste0("graphs/stack/",index,"_stack.png"),width = size,height = size),silent = T)
+try(ggsave(p.cs.1,filename = paste0("graphs/cs_notyet/",index,"_cs1.png"),width = size,height = size),silent = T)
+try(ggsave(p.cs.2,filename = paste0("graphs/cs_never/",index,"_cs2.png"),width = size,height = size),silent = T)
+try(ggsave(bacon_plot,filename = paste0("graphs/bacon/",index,"_bacon.png"),width = size,height = size),silent = T)
+```
+
+
+```{r,bisgaard.save4,warning=FALSE,  message=FALSE, cache=TRUE}
+df <- df[complete.cases(df[,c(d,f,y,controls)]),]
+unit.mean <- aggregate(df[,d], list(df[,unit]), FUN=mean) 
+n.unit <- dim(unit.mean)[1]
+n.control <- sum(unit.mean[,2]==0)
+n.always <- sum(unit.mean[,2]==1)
+n.obs <- dim(df)[1]
+obs.always <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==1),1]),])[1]
+obs.control <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==0),1]),])[1]
+
+output4 <-  c(n.unit,n.control,n.always,n.obs,obs.control,obs.always)
+names(output4) <- c("num.unit","unit.purecontrol","unit.always","num.obs","obs.purecontrol","obs.always")
+save(output4,file = "./output//estimates//bisgaard_4.RData")
+```
+
+
+
+## Summary
+
+
+Overall, the main result of the chosen model appears to be robust to bootstrap uncertainty measures. Because there is one pre-treatment period, we cannot evaluate whether the parallel trends (PT) assumption is plausible.

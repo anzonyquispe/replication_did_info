@@ -1,0 +1,1181 @@
+-----------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/log_esberg.txt
+  log type:  text
+ opened on:  10 Feb 2026, 19:08:02
+
+. do "C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/08_esberg.do"
+
+. /*==============================================================
+>   Replicacion: Esberg & Siegel (2023) APSR
+>   Equivalente a: papers/Esberg_Siegel_2023.R
+> 
+>   Y:      perc_foreign_policy
+>   D:      tweeted_exile
+>   Unit:   actorid (string -> encode a numerico)
+>   Time:   months (NOT year!)
+>   FE paper original: actorid + months
+>   FE replicacion:    actorid + months
+>   Cluster: actorid
+>   Controles: log_tweets
+> 
+>   Valores de referencia R (esberg de summary.RData):
+>     reported:   2.831351  SE: 0.636670
+>     twfe:       2.808729  SE: 0.636747
+>     iw(SA):     2.220536  SE: 0.459717
+>     stack:      2.985907  SE: 0.642805
+>     cs_ny:      2.155662  SE: 0.572171
+>     cs_nv:      2.208234  SE: 0.571156
+>     didm:       2.287520  SE: 0.525160
+>     fect:       2.897955  boot_SE: 0.573589
+> 
+>   Paquetes necesarios:
+>     ssc install reghdfe
+>     ssc install ftools
+>     ssc install eventstudyinteract
+>     ssc install did_multiplegt_dyn
+>     ssc install csdid
+>     ssc install drdid
+>     ssc install did_imputation
+> ==============================================================*/
+. 
+. clear all
+
+. set more off
+
+. cap set maxvar 32000
+
+. 
+. * --- Instalar paquetes si no existen ---
+. cap which reghdfe
+
+. if _rc ssc install reghdfe
+
+. cap which ftools
+
+. if _rc ssc install ftools
+
+. cap which eventstudyinteract
+
+. if _rc ssc install eventstudyinteract
+
+. cap which did_multiplegt_dyn
+
+. if _rc ssc install did_multiplegt_dyn
+
+. cap which csdid
+
+. if _rc ssc install csdid
+
+. cap which drdid
+
+. if _rc ssc install drdid
+
+. cap which did_imputation
+
+. if _rc ssc install did_imputation
+
+. 
+. * --- Ruta base ---
+. global path "C:/Users/Usuario/Downloads/dataverse_files/replication/replication"
+
+. cd "$path"
+C:\Users\Usuario\Downloads\dataverse_files\replication\replication
+
+. 
+. 
+. *==============================================================
+. * 0. CARGAR Y PREPARAR DATOS
+. *==============================================================
+. 
+. use "STATA/data_esberg.dta", clear
+
+. 
+. * actorid: si es string, encode; si es numerico, gen unit_num
+. cap confirm string variable actorid
+
+. if _rc == 0 {
+.     * es string
+.     encode actorid, gen(unit_num)
+.     drop actorid
+. }
+
+. else {
+.     * es numerico
+.     gen unit_num = actorid
+. }
+
+. 
+. * months: si es string, encode; si es numerico, gen time_num
+. cap confirm string variable months
+
+. if _rc == 0 {
+.     * es string
+.     encode months, gen(time_num)
+.     drop months
+. }
+
+. else {
+.     * es numerico
+.     gen time_num = months
+. }
+
+. 
+. * Variables principales
+. local Y "perc_foreign_policy"
+
+. local D "tweeted_exile"
+
+. local controls "log_tweets"
+
+. 
+. di "=== DATOS CARGADOS ==="
+=== DATOS CARGADOS ===
+
+. describe
+
+Contains data from STATA/data_esberg.dta
+ Observations:        22,491                  
+    Variables:            10                  09 Feb 2026 22:51
+-----------------------------------------------------------------------------------------------------------------------------------
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-----------------------------------------------------------------------------------------------------------------------------------
+actor_id        str34   %-9s                  
+month           str10   %-9s                  
+perc_foreign_~y double  %10.0g                
+tweeted_exile   double  %10.0g                
+log_tweets      double  %10.0g                
+actor           str34   %-9s                  
+months          double  %10.0g                
+actorid         double  %10.0g                
+unit_num        float   %9.0g                 
+time_num        float   %9.0g                 
+-----------------------------------------------------------------------------------------------------------------------------------
+Sorted by: 
+     Note: Dataset has changed since last saved.
+
+. summarize `Y' `D' time_num unit_num `controls'
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+perc_forei~y |     22,491    2.012253    4.402714          0        100
+tweeted_ex~e |     22,491     .122449    .3278109          0          1
+    time_num |     22,491    46.74866    25.34792          1         89
+    unit_num |     22,491    181.2886    103.8124          1        357
+  log_tweets |     22,491    4.386608    1.625875   .6931472   10.85215
+
+. 
+. 
+. *==============================================================
+. * 1. TWFE REPORTADO (FE del paper: actorid + months)
+. *    reghdfe perc_foreign_policy tweeted_exile log_tweets,
+. *    absorb(unit_num time_num) cluster(unit_num)
+. *==============================================================
+. 
+. reghdfe `Y' `D' `controls', absorb(unit_num time_num) cluster(unit_num)
+(dropped 9 singleton observations)
+(MWFE estimator converged in 6 iterations)
+
+HDFE Linear regression                            Number of obs   =     22,482
+Absorbing 2 HDFE groups                           F(   2,    345) =      21.07
+Statistics robust to heteroskedasticity           Prob > F        =     0.0000
+                                                  R-squared       =     0.2735
+                                                  Adj R-squared   =     0.2592
+                                                  Within R-sq.    =     0.0234
+Number of clusters (unit_num) =        346        Root MSE        =     3.7901
+
+                              (Std. err. adjusted for 346 clusters in unit_num)
+-------------------------------------------------------------------------------
+              |               Robust
+perc_foreig~y | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+--------------+----------------------------------------------------------------
+tweeted_exile |   2.831351   .6366936     4.45   0.000     1.579061     4.08364
+   log_tweets |   .1252934    .046305     2.71   0.007     .0342177     .216369
+        _cons |   1.116447   .1882266     5.93   0.000      .746231    1.486663
+-------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+    unit_num |       346         346           0    *|
+    time_num |        89           1          88     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. * Guardar con scalar (sobrevive a preserve/restore y clear)
+. scalar rep_est = _b[`D']
+
+. scalar rep_se  = _se[`D']
+
+. 
+. di ""
+
+
+. di "=== 1. REPORTED TWFE ==="
+=== 1. REPORTED TWFE ===
+
+. di "Estimate: " rep_est
+Estimate: 2.8313506
+
+. di "SE:       " rep_se
+SE:       .63669357
+
+. di "(R ref:    2.831351  SE: 0.636670)"
+(R ref:    2.831351  SE: 0.636670)
+
+. 
+. 
+. *==============================================================
+. * 2. PREPROCESAMIENTO (equivalente a data.preprocess en R)
+. *==============================================================
+. 
+. * 2a. Eliminar always-treated
+. bysort unit_num: egen treat_mean = mean(`D')
+
+. tab treat_mean
+
+ treat_mean |      Freq.     Percent        Cum.
+------------+-----------------------------------
+          0 |     15,947       70.90       70.90
+   .0714286 |         84        0.37       71.28
+   .0786517 |         89        0.40       71.67
+   .0864198 |         81        0.36       72.03
+   .1014493 |         69        0.31       72.34
+   .1123596 |         89        0.40       72.74
+   .1235955 |         89        0.40       73.13
+   .1348315 |        534        2.37       75.51
+   .1460674 |         89        0.40       75.90
+        .15 |         40        0.18       76.08
+   .1551724 |         58        0.26       76.34
+   .1573034 |         89        0.40       76.73
+   .1818182 |         88        0.39       77.12
+   .1830986 |         71        0.32       77.44
+   .1910112 |         89        0.40       77.84
+   .2022472 |         89        0.40       78.23
+   .2048193 |        166        0.74       78.97
+   .2063492 |         63        0.28       79.25
+   .2236842 |         76        0.34       79.59
+   .2247191 |         89        0.40       79.98
+   .2391304 |         46        0.20       80.19
+    .247191 |         89        0.40       80.58
+    .258427 |         89        0.40       80.98
+   .3146068 |        178        0.79       81.77
+       .325 |         40        0.18       81.95
+   .3333333 |         36        0.16       82.11
+   .3370787 |         89        0.40       82.50
+   .3472222 |         72        0.32       82.82
+   .3483146 |        178        0.79       83.62
+   .3595506 |        178        0.79       84.41
+   .3604651 |         86        0.38       84.79
+   .3678161 |         87        0.39       85.18
+   .3707865 |         89        0.40       85.57
+   .3820225 |        356        1.58       87.15
+   .3932584 |        445        1.98       89.13
+         .4 |        190        0.84       89.98
+   .4069767 |         86        0.38       90.36
+   .4269663 |         89        0.40       90.76
+   .4745763 |         59        0.26       91.02
+   .4769231 |         65        0.29       91.31
+    .490566 |         53        0.24       91.54
+    .494382 |         89        0.40       91.94
+    .505618 |         89        0.40       92.33
+   .5116279 |         86        0.38       92.72
+    .516129 |         62        0.28       92.99
+   .5168539 |         89        0.40       93.39
+   .5280899 |         89        0.40       93.78
+   .5967742 |         62        0.28       94.06
+   .6292135 |         89        0.40       94.46
+     .71875 |         64        0.28       94.74
+   .7297297 |         37        0.16       94.90
+   .7303371 |         89        0.40       95.30
+   .7865168 |         89        0.40       95.70
+         .8 |          5        0.02       95.72
+   .8235294 |         34        0.15       95.87
+   .8333333 |         84        0.37       96.24
+   .8539326 |         89        0.40       96.64
+   .8888889 |         27        0.12       96.76
+    .948718 |         39        0.17       96.93
+   .9565217 |         23        0.10       97.03
+    .971831 |         71        0.32       97.35
+          1 |        596        2.65      100.00
+------------+-----------------------------------
+      Total |     22,491      100.00
+
+. count if treat_mean == 1
+  596
+
+. di "Obs always-treated a eliminar: " r(N)
+Obs always-treated a eliminar: 596
+
+. drop if treat_mean == 1
+(596 observations deleted)
+
+. drop treat_mean
+
+. 
+. * 2b. FirstTreat (primer periodo de tratamiento por unidad)
+. gen _ts = time_num if `D' == 1
+(19,737 missing values generated)
+
+. bysort unit_num: egen FirstTreat = min(_ts)
+(15,947 missing values generated)
+
+. replace FirstTreat = 0 if missing(FirstTreat)
+(15,947 real changes made)
+
+. drop _ts
+
+. 
+. * 2c. Time_to_Treatment
+. gen rel_time = time_num - FirstTreat if FirstTreat > 0
+(15,947 missing values generated)
+
+. 
+. * 2d. Indicador de unidad tratada
+. gen treat = (FirstTreat > 0)
+
+. 
+. * Verificar
+. tab FirstTreat treat, m
+
+           |         treat
+FirstTreat |         0          1 |     Total
+-----------+----------------------+----------
+         0 |    15,947          0 |    15,947 
+        14 |         0         89 |        89 
+        19 |         0         84 |        84 
+        20 |         0         89 |        89 
+        21 |         0         71 |        71 
+        25 |         0         89 |        89 
+        34 |         0         89 |        89 
+        35 |         0         37 |        37 
+        40 |         0         64 |        64 
+        43 |         0         89 |        89 
+        44 |         0         89 |        89 
+        45 |         0         89 |        89 
+        46 |         0        175 |       175 
+        52 |         0        151 |       151 
+        53 |         0         39 |        39 
+        55 |         0        603 |       603 
+        56 |         0        590 |       590 
+        57 |         0         89 |        89 
+        58 |         0        178 |       178 
+        59 |         0        329 |       329 
+        60 |         0         89 |        89 
+        61 |         0         23 |        23 
+        62 |         0        376 |       376 
+        64 |         0         53 |        53 
+        66 |         0         27 |        27 
+        67 |         0         89 |        89 
+        68 |         0         89 |        89 
+        69 |         0          5 |         5 
+        70 |         0         89 |        89 
+        72 |         0         89 |        89 
+        73 |         0        331 |       331 
+        74 |         0         88 |        88 
+        76 |         0         89 |        89 
+        77 |         0        263 |       263 
+        78 |         0        570 |       570 
+        79 |         0        219 |       219 
+        80 |         0        170 |       170 
+        81 |         0         58 |        58 
+        83 |         0        158 |       158 
+        84 |         0         40 |        40 
+-----------+----------------------+----------
+     Total |    15,947      5,948 |    21,895 
+
+. di "Obs restantes: " _N
+Obs restantes: 21895
+
+. 
+. 
+. *==============================================================
+. * 3. TWFE REPLICADO (sin always-treated, FE: unit + time)
+. *    reghdfe perc_foreign_policy tweeted_exile log_tweets,
+. *    absorb(unit_num time_num) cluster(unit_num)
+. *==============================================================
+. 
+. reghdfe `Y' `D' `controls', absorb(unit_num time_num) cluster(unit_num)
+(dropped 9 singleton observations)
+(MWFE estimator converged in 6 iterations)
+
+HDFE Linear regression                            Number of obs   =     21,886
+Absorbing 2 HDFE groups                           F(   2,    334) =      21.34
+Statistics robust to heteroskedasticity           Prob > F        =     0.0000
+                                                  R-squared       =     0.2767
+                                                  Adj R-squared   =     0.2624
+                                                  Within R-sq.    =     0.0240
+Number of clusters (unit_num) =        335        Root MSE        =     3.7582
+
+                              (Std. err. adjusted for 335 clusters in unit_num)
+-------------------------------------------------------------------------------
+              |               Robust
+perc_foreig~y | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+--------------+----------------------------------------------------------------
+tweeted_exile |   2.808729   .6367727     4.41   0.000     1.556139     4.06132
+   log_tweets |   .1293088   .0464331     2.78   0.006     .0379707     .220647
+        _cons |   1.159519   .1882441     6.16   0.000     .7892251    1.529812
+-------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+    unit_num |       335         335           0    *|
+    time_num |        89           1          88     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. scalar twfe_est = _b[`D']
+
+. scalar twfe_se  = _se[`D']
+
+. 
+. di ""
+
+
+. di "=== 3. TWFE REPLICADO ==="
+=== 3. TWFE REPLICADO ===
+
+. di "Estimate: " twfe_est
+Estimate: 2.8087294
+
+. di "SE:       " twfe_se
+SE:       .63677272
+
+. di "(R ref:    2.808729  SE: 0.636747)"
+(R ref:    2.808729  SE: 0.636747)
+
+. 
+. 
+. *==============================================================
+. * 4. SUN & ABRAHAM (Interaction Weighted)
+. *    SKIPPED: crashea Stata con datos mensuales (demasiada RAM)
+. *==============================================================
+. 
+. scalar sa_est = .
+
+. scalar sa_se  = .
+
+. 
+. di ""
+
+
+. di "=== 4. SUN & ABRAHAM ==="
+=== 4. SUN & ABRAHAM ===
+
+. di "SKIPPED: eventstudyinteract crashea Stata con datos mensuales"
+SKIPPED: eventstudyinteract crashea Stata con datos mensuales
+
+. di "(R ref:    2.220536  SE: 0.459717)"
+(R ref:    2.220536  SE: 0.459717)
+
+. 
+. 
+. *==============================================================
+. * 5. STACKED DID
+. *==============================================================
+. 
+. tempfile maindata
+
+. save `maindata'
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000001.tmp saved as .dta format
+
+. 
+. levelsof FirstTreat if FirstTreat > 0, local(cohorts)
+14 19 20 21 25 34 35 40 43 44 45 46 52 53 55 56 57 58 59 60 61 62 64 66 67 68 69 70 72 73 74 76 77 78 79 80 81 83 84
+
+. 
+. tempfile stacked
+
+. local first_stack = 1
+
+. 
+. foreach g of local cohorts {
+  2.     use `maindata', clear
+  3.     keep if FirstTreat == `g' | FirstTreat == 0
+  4.     gen stack = `g'
+  5. 
+.     if `first_stack' == 1 {
+  6.         save `stacked', replace
+  7.         local first_stack = 0
+  8.     }
+  9.     else {
+ 10.         append using `stacked'
+ 11.         save `stacked', replace
+ 12.     }
+ 13. }
+(5,859 observations deleted)
+(file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp not found)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,864 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,877 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,911 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,884 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,773 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,797 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,909 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,345 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,358 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,770 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,619 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,925 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,572 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,895 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,921 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,943 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,617 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,860 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,685 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,378 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,729 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,778 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,890 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,790 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,908 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+
+. 
+. use `stacked', clear
+
+. 
+. * Nuevos IDs
+. egen st_unit = group(stack unit_num)
+
+. egen st_time = group(stack time_num)
+
+. 
+. reghdfe `Y' `D' `controls', absorb(st_unit st_time) cluster(st_unit)
+(dropped 351 singleton observations)
+(MWFE estimator converged in 6 iterations)
+
+HDFE Linear regression                            Number of obs   =    627,530
+Absorbing 2 HDFE groups                           F(   2,  10100) =     146.32
+Statistics robust to heteroskedasticity           Prob > F        =     0.0000
+                                                  R-squared       =     0.2069
+                                                  Adj R-squared   =     0.1894
+                                                  Within R-sq.    =     0.0026
+Number of clusters (st_unit) =     10,101         Root MSE        =     3.5807
+
+                            (Std. err. adjusted for 10,101 clusters in st_unit)
+-------------------------------------------------------------------------------
+              |               Robust
+perc_foreig~y | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+--------------+----------------------------------------------------------------
+tweeted_exile |   2.985907   .6428071     4.65   0.000     1.725877    4.245936
+   log_tweets |   .1244733    .007737    16.09   0.000     .1093072    .1396394
+        _cons |   1.188387    .032851    36.18   0.000     1.123992    1.252781
+-------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+     st_unit |     10101       10101           0    *|
+     st_time |      3471           1        3470     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. scalar stack_est = _b[`D']
+
+. scalar stack_se  = _se[`D']
+
+. 
+. di ""
+
+
+. di "=== 5. STACKED DID ==="
+=== 5. STACKED DID ===
+
+. di "Estimate: " stack_est
+Estimate: 2.9859068
+
+. di "SE:       " stack_se
+SE:       .64280706
+
+. di "(R ref:    2.985907  SE: 0.642805)"
+(R ref:    2.985907  SE: 0.642805)
+
+. 
+. use `maindata', clear
+
+. 
+. 
+. *==============================================================
+. * 6. CALLAWAY & SANT'ANNA
+. *    Stata: csdid + estat simple
+. *==============================================================
+. 
+. * 6a. Not Yet Treated
+. * NOTA: csdid DESACTIVADO — con datos mensuales consume demasiada RAM
+. *       y crashea Stata. Dejamos missing.
+. scalar cs_ny_est = .
+
+. scalar cs_ny_se  = .
+
+. 
+. di ""
+
+
+. di "=== 6a. CS (Not Yet Treated) ==="
+=== 6a. CS (Not Yet Treated) ===
+
+. di "SKIPPED: csdid crashea Stata con datos mensuales (demasiada RAM)"
+SKIPPED: csdid crashea Stata con datos mensuales (demasiada RAM)
+
+. di "(R ref:    2.155662  SE: 0.572171)"
+(R ref:    2.155662  SE: 0.572171)
+
+. 
+. 
+. * 6b. Never Treated
+. scalar cs_nv_est = .
+
+. scalar cs_nv_se  = .
+
+. 
+. di ""
+
+
+. di "=== 6b. CS (Never Treated) ==="
+=== 6b. CS (Never Treated) ===
+
+. di "SKIPPED: csdid crashea Stata con datos mensuales (demasiada RAM)"
+SKIPPED: csdid crashea Stata con datos mensuales (demasiada RAM)
+
+. di "(R ref:    2.208234  SE: 0.571156)"
+(R ref:    2.208234  SE: 0.571156)
+
+. 
+. 
+. *==============================================================
+. * 7. DID_M (did_multiplegt_dyn)
+. *==============================================================
+. 
+. * Usar todos los effects reales
+. summ rel_time if rel_time >= 0 & !missing(rel_time)
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+    rel_time |      2,158    18.60982    15.12515          0         75
+
+. local n_effects = r(max)
+
+. di "Numero de efectos para DID_M: `n_effects'"
+Numero de efectos para DID_M: 75
+
+. 
+. cap noi did_multiplegt_dyn `Y' unit_num time_num `D', ///
+>     effects(`n_effects') placebo(0) cluster(unit_num) ///
+>     controls(`controls') graph_off
+
+
+--------------------------------------------------------------------------------
+             Estimation of treatment effects: Event-study effects
+--------------------------------------------------------------------------------
+
+             |  Estimate         SE      LB CI      UB CI          N  Switchers 
+-------------+------------------------------------------------------------------
+    Effect_1 |  .2246878   .4225644  -.6035232   1.052899       7046         67 
+    Effect_2 |  1.250022   .5171472   .2364316   2.263611       6955         67 
+    Effect_3 |  1.609922   .5865888    .460229   2.759615       6869         66 
+    Effect_4 |  .8588539   .4787079  -.0793965   1.797104       6785         66 
+    Effect_5 |  1.347403   .5888457    .193287    2.50152       6710         65 
+    Effect_6 |  1.882381   .6232484   .6608366   3.103926       6632         66 
+    Effect_7 |  1.576445   .5764053   .4467118   2.706179       6434         64 
+    Effect_8 |  1.178812    .655657   -.106252   2.463876       6195         62 
+    Effect_9 |  1.594864   .8021199   .0227377    3.16699       6161         63 
+   Effect_10 |  1.720426   .6484452   .4494969   2.991355       5954         61 
+   Effect_11 |   2.57813   1.183233   .2590356   4.897225       5739         59 
+   Effect_12 |  1.305802   .7424328  -.1493391   2.760944       5510         58 
+   Effect_13 |  1.705858   .6422061    .447157   2.964558       5267         52 
+   Effect_14 |  1.635442   .8548123  -.0399591   3.310843       5059         48 
+   Effect_15 |  1.959452   1.217775  -.4273427   4.346247       4836         47 
+   Effect_16 |  1.250652   .8214565  -.3593735   2.860677       4583         45 
+   Effect_17 |   2.32396   1.183359   .0046183   4.643302       4576         45 
+   Effect_18 |  2.134735   .7791854   .6075591    3.66191       4377         43 
+   Effect_19 |  2.903218   .7286976   1.474997   4.331439       3998         41 
+   Effect_20 |  4.592575   1.261443   2.120192   7.064957       4159         42 
+   Effect_21 |  4.668801   1.552074   1.626791    7.71081       3971         41 
+   Effect_22 |  6.144054   2.077186   2.072844   10.21526       3941         41 
+   Effect_23 |  4.139718   1.943672   .3301906   7.949245       3724         39 
+   Effect_24 |  5.541324   2.011305   1.599238   9.483409       3333         37 
+   Effect_25 |  3.102618   1.134406    .879224   5.326013       3483         38 
+   Effect_26 |  .9866977   1.003872  -.9808559   2.954251       3471         39 
+   Effect_27 |  1.537472   1.017939  -.4576517   3.532595       3277         38 
+   Effect_28 |  1.838303   1.269315   -.649508   4.326115       3268         37 
+   Effect_29 |  2.428701   1.334853  -.1875631   5.044966       3080         33 
+   Effect_30 |  1.711292   .9163354  -.0846925   3.507276       3049         33 
+   Effect_31 |   3.64975   1.416313   .8738286   6.425672       2880         31 
+   Effect_32 |  3.763256   1.352059   1.113268   6.413243       2710         28 
+   Effect_33 |  3.636813   1.598454   .5038995   6.769726       2513         26 
+   Effect_34 |  3.440069   1.998255  -.4764392   7.356577       2325         25 
+   Effect_35 |  4.505476   2.585088   -.561203   9.572155       2124         19 
+   Effect_36 |  3.409473    2.44297   -1.37866   8.197606       1912         12 
+   Effect_37 |  4.018522   2.212974  -.3188273   8.355872       1904         12 
+   Effect_38 |  2.571712   1.898618   -1.14951   6.292934       1881         12 
+   Effect_39 |   3.44539   2.332414  -1.126058   8.016838       1685         10 
+   Effect_40 |  3.775352   2.105076  -.3505213   7.901225       1675         10 
+   Effect_41 |   3.02409   1.323277   .4305147   5.617666       1665         10 
+   Effect_42 |  4.665864   2.025199   .6965467   8.635181       1643         10 
+   Effect_43 |   3.91125   2.400956  -.7945365   8.617036       1624         10 
+   Effect_44 |  2.499153   1.388019  -.2213149    5.21962       1617         10 
+   Effect_45 |  1.253391   1.184831  -1.068835   3.575618       1433          9 
+   Effect_46 |  1.602367   1.070086  -.4949633   3.699697       1276          8 
+   Effect_47 |  1.816795   1.430891  -.9876993   4.621289        954          6 
+   Effect_48 |  .3734467   1.370291  -2.312274   3.059168        939          6 
+   Effect_49 |  .2726539   .7005603  -1.100419   1.645727        925          6 
+   Effect_50 |  .7412544   1.128139  -1.469858   2.952367        919          6 
+   Effect_51 |  7.145738   5.147849  -2.943861   17.23534        764          5 
+   Effect_52 |  2.420839   1.646203  -.8056592   5.647338        776          5 
+   Effect_53 |  2.705059   3.366458  -3.893077   9.303195        604          4 
+   Effect_54 |  .3446855   1.196865  -2.001127   2.690498        743          5 
+   Effect_55 |  5.697824   4.120222  -2.377664   13.77331        739          5 
+   Effect_56 |   3.38043   3.272246  -3.033054   9.793914        727          5 
+   Effect_57 |  4.536721   2.890529  -1.128612   10.20205        591          4 
+   Effect_58 |  .6965691   1.026148  -1.314643   2.707781        584          4 
+   Effect_59 |  2.624237   1.723248  -.7532674   6.001741        576          4 
+   Effect_60 |  4.593387     3.2906   -1.85607   11.04284        560          4 
+   Effect_61 |  6.703581   5.245675  -3.577754   16.98492        557          4 
+   Effect_62 |  4.492827   2.516225  -.4388828   9.424536        543          4 
+   Effect_63 |  4.201207   3.198639   -2.06801   10.47042        545          4 
+   Effect_64 |  3.759065   2.820387  -1.768792   9.286922        549          4 
+   Effect_65 |  6.337127   5.369341  -4.186587   16.86084        540          4 
+   Effect_66 |  3.838556   2.863278  -1.773366   9.450478        403          3 
+   Effect_67 |  1.537334   1.442056  -1.289044   4.363712        396          3 
+   Effect_68 |   3.69468   2.387649  -.9850266   8.374386        393          3 
+   Effect_69 |  2.334055   2.578299  -2.719317   7.387428        393          3 
+   Effect_70 |  2.759934   2.748311  -2.626657   8.146525        396          3 
+   Effect_71 |  14.39699   10.15443  -5.505331   34.29932        263          2 
+   Effect_72 |   .601587   .7377852  -.8444454   2.047619        132          1 
+   Effect_73 |  9.080076   9.052142  -8.661796   26.82195        124          1 
+   Effect_74 | -1.106158   1.159679  -3.379087   1.166772        129          1 
+   Effect_75 |  .0254664   .2700679   -.503857   .5547898        129          1 
+--------------------------------------------------------------------------------
+Test of joint nullity of the effects : p-value = 2.535e-11
+
+
+--------------------------------------------------------------------------------
+               Average cumulative (total) effect per treatment unit
+--------------------------------------------------------------------------------
+
+             |  Estimate         SE      LB CI      UB CI          N     Switch  x Periods 
+-------------+-----------------------------------------------------------------------------
+  Av_tot_eff |  2.335619   .6117372   1.136636   3.534602      18431       1855            
+--------------------------------------------------------------------------------
+Average number of time periods over which a treatment's effect is accumulated = 19.143396
+
+
+The development of this package was funded by the European Union (ERC, REALLYCREDIBLE,GA N°101043899).
+
+. 
+. if _rc == 0 {
+.     scalar didm_est = .
+.     scalar didm_se  = .
+.     cap scalar didm_est = e(effect_average)
+.     cap scalar didm_se  = e(se_effect_average)
+.     if missing(scalar(didm_est)) {
+.         cap scalar didm_est = _b[Av_tot_eff]
+.         cap scalar didm_se  = _se[Av_tot_eff]
+.     }
+.     di "DID_M estimate capturado: " scalar(didm_est)
+DID_M estimate capturado: 2.3356186
+. }
+
+. else {
+.     scalar didm_est = .
+.     scalar didm_se  = .
+. }
+
+. 
+. di ""
+
+
+. di "=== 7. DID_M ==="
+=== 7. DID_M ===
+
+. di "ATT: " didm_est
+ATT: 2.3356186
+
+. di "SE:  " didm_se
+SE:  .61173719
+
+. di "(R ref:    2.287520  SE: 0.525160)"
+(R ref:    2.287520  SE: 0.525160)
+
+. 
+. 
+. *==============================================================
+. * 8. IMPUTATION (Borusyak et al.)
+. *==============================================================
+. 
+. * Nunca tratados necesitan FirstTreat = .
+. gen FT_imp = FirstTreat
+
+. replace FT_imp = . if FirstTreat == 0
+(15,947 real changes made, 15,947 to missing)
+
+. 
+. cap noi did_imputation `Y' unit_num time_num FT_imp, controls(`controls') minn(0) autosample
+
+                                                        Number of obs = 21,895
+------------------------------------------------------------------------------
+perc_forei~y | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         tau |   2.897955   .5041817     5.75   0.000     1.909777    3.886133
+  log_tweets |   .1272674   .0421065     3.02   0.003     .0447402    .2097946
+------------------------------------------------------------------------------
+
+. if _rc == 0 {
+.     scalar fect_est = _b[tau]
+.     scalar fect_se  = _se[tau]
+. }
+
+. else {
+.     scalar fect_est = .
+.     scalar fect_se  = .
+. }
+
+. 
+. di ""
+
+
+. di "=== 8. IMPUTATION ==="
+=== 8. IMPUTATION ===
+
+. di "ATT: " fect_est
+ATT: 2.8979547
+
+. di "SE:  " fect_se
+SE:  .50418174
+
+. di "(R ref:    2.897955  boot_SE: 0.573589)"
+(R ref:    2.897955  boot_SE: 0.573589)
+
+. 
+. drop FT_imp
+
+. 
+. 
+. *==============================================================
+. * 9. GUARDAR TODOS LOS RESULTADOS Y COMPARAR CON R
+. *==============================================================
+. 
+. preserve
+
+. clear
+
+. set obs 8
+Number of observations (_N) was 0, now 8.
+
+. 
+. gen paper = "esberg"
+
+. gen str30 name = ""
+(8 missing values generated)
+
+. gen double estimate = .
+(8 missing values generated)
+
+. gen double se = .
+(8 missing values generated)
+
+. 
+. replace name = "Reported"     in 1
+(1 real change made)
+
+. replace name = "TWFE"         in 2
+(1 real change made)
+
+. replace name = "Sun_Abraham"  in 3
+(1 real change made)
+
+. replace name = "Stacked_DID"  in 4
+(1 real change made)
+
+. replace name = "CS_NotYet"    in 5
+(1 real change made)
+
+. replace name = "CS_Never"     in 6
+(1 real change made)
+
+. replace name = "DID_M"        in 7
+(1 real change made)
+
+. replace name = "Imputation"   in 8
+(1 real change made)
+
+. 
+. replace estimate = scalar(rep_est)    in 1
+(1 real change made)
+
+. replace estimate = scalar(twfe_est)   in 2
+(1 real change made)
+
+. replace estimate = scalar(sa_est)     in 3
+(0 real changes made)
+
+. replace estimate = scalar(stack_est)  in 4
+(1 real change made)
+
+. replace estimate = scalar(cs_ny_est)  in 5
+(0 real changes made)
+
+. replace estimate = scalar(cs_nv_est)  in 6
+(0 real changes made)
+
+. replace estimate = scalar(didm_est)   in 7
+(1 real change made)
+
+. replace estimate = scalar(fect_est)   in 8
+(1 real change made)
+
+. 
+. replace se = scalar(rep_se)    in 1
+(1 real change made)
+
+. replace se = scalar(twfe_se)   in 2
+(1 real change made)
+
+. replace se = scalar(sa_se)     in 3
+(0 real changes made)
+
+. replace se = scalar(stack_se)  in 4
+(1 real change made)
+
+. replace se = scalar(cs_ny_se)  in 5
+(0 real changes made)
+
+. replace se = scalar(cs_nv_se)  in 6
+(0 real changes made)
+
+. replace se = scalar(didm_se)   in 7
+(1 real change made)
+
+. replace se = scalar(fect_se)   in 8
+(1 real change made)
+
+. 
+. * Valores de referencia R (esberg de summary.RData)
+. gen double r_est = .
+(8 missing values generated)
+
+. gen double r_se  = .
+(8 missing values generated)
+
+. replace r_est = 2.831351 in 1
+(1 real change made)
+
+. replace r_est = 2.808729 in 2
+(1 real change made)
+
+. replace r_est = 2.220536 in 3
+(1 real change made)
+
+. replace r_est = 2.985907 in 4
+(1 real change made)
+
+. replace r_est = 2.155662 in 5
+(1 real change made)
+
+. replace r_est = 2.208234 in 6
+(1 real change made)
+
+. replace r_est = 2.287520 in 7
+(1 real change made)
+
+. replace r_est = 2.897955 in 8
+(1 real change made)
+
+. 
+. replace r_se = 0.636670 in 1
+(1 real change made)
+
+. replace r_se = 0.636747 in 2
+(1 real change made)
+
+. replace r_se = 0.459717 in 3
+(1 real change made)
+
+. replace r_se = 0.642805 in 4
+(1 real change made)
+
+. replace r_se = 0.572171 in 5
+(1 real change made)
+
+. replace r_se = 0.571156 in 6
+(1 real change made)
+
+. replace r_se = 0.525160 in 7
+(1 real change made)
+
+. replace r_se = 0.573589 in 8
+(1 real change made)
+
+. 
+. gen double diff_est = estimate - r_est
+(3 missing values generated)
+
+. gen double diff_se  = se - r_se
+(3 missing values generated)
+
+. gen str5 match = "OK" if abs(diff_est) < 0.01
+(4 missing values generated)
+
+. replace match = "CLOSE" if abs(diff_est) >= 0.01 & abs(diff_est) < 0.05
+(1 real change made)
+
+. replace match = "DIFF" if abs(diff_est) >= 0.05 | missing(diff_est)
+(3 real changes made)
+
+. 
+. gen double lb = estimate - 1.96 * se
+(3 missing values generated)
+
+. gen double ub = estimate + 1.96 * se
+(3 missing values generated)
+
+. gen double z_score = estimate / se
+(3 missing values generated)
+
+. 
+. save "$path/STATA/output/esberg_estimates.dta", replace
+file C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/output/esberg_estimates.dta saved
+
+. 
+. di ""
+
+
+. di "============================================"
+============================================
+
+. di "  RESULTADOS FINALES: Esberg & Siegel (2023)"
+  RESULTADOS FINALES: Esberg & Siegel (2023)
+
+. di "============================================"
+============================================
+
+. list name estimate se z_score, clean
+
+              name    estimate          se     z_score  
+  1.      Reported   2.8313506   .63669357   4.4469596  
+  2.          TWFE   2.8087294   .63677272   4.4108822  
+  3.   Sun_Abraham           .           .           .  
+  4.   Stacked_DID   2.9859068   .64280706   4.6451058  
+  5.     CS_NotYet           .           .           .  
+  6.      CS_Never           .           .           .  
+  7.         DID_M   2.3356186   .61173719   3.8180099  
+  8.    Imputation   2.8979547   .50418174   5.7478374  
+
+. 
+. di ""
+
+
+. di "=== COMPARACION STATA vs R ==="
+=== COMPARACION STATA vs R ===
+
+. list name estimate r_est diff_est se r_se diff_se match, clean
+
+              name    estimate      r_est     diff_est          se      r_se      diff_se   match  
+  1.      Reported   2.8313506   2.831351   -4.237e-07   .63669357    .63667    .00002357      OK  
+  2.          TWFE   2.8087294   2.808729    4.459e-07   .63677272   .636747    .00002572      OK  
+  3.   Sun_Abraham           .   2.220536            .           .   .459717            .    DIFF  
+  4.   Stacked_DID   2.9859068   2.985907   -1.925e-07   .64280706   .642805    2.056e-06      OK  
+  5.     CS_NotYet           .   2.155662            .           .   .572171            .    DIFF  
+  6.      CS_Never           .   2.208234            .           .   .571156            .    DIFF  
+  7.         DID_M   2.3356186    2.28752    .04809865   .61173719    .52516    .08657719   CLOSE  
+  8.    Imputation   2.8979547   2.897955   -3.374e-07   .50418174   .573589   -.06940726      OK  
+
+. 
+. di ""
+
+
+. di "=== Normalizados (coef / reported_se) para Figura 4 ==="
+=== Normalizados (coef / reported_se) para Figura 4 ===
+
+. di "Reported (z):  " scalar(rep_est) / scalar(rep_se)
+Reported (z):  4.4469596
+
+. di "TWFE:          " scalar(twfe_est) / scalar(rep_se)
+TWFE:          4.4114305
+
+. di "Sun&Abraham:   " scalar(sa_est) / scalar(rep_se)
+Sun&Abraham:   .
+
+. di "Stacked DID:   " scalar(stack_est) / scalar(rep_se)
+Stacked DID:   4.6897078
+
+. di "CS (NotYet):   " scalar(cs_ny_est) / scalar(rep_se)
+CS (NotYet):   .
+
+. di "CS (Never):    " scalar(cs_nv_est) / scalar(rep_se)
+CS (Never):    .
+
+. di "DID_M:         " scalar(didm_est) / scalar(rep_se)
+DID_M:         3.668356
+
+. di "Imputation:    " scalar(fect_est) / scalar(rep_se)
+Imputation:    4.5515689
+
+. 
+. restore
+
+. 
+end of do-file
+
+. cap log close _all

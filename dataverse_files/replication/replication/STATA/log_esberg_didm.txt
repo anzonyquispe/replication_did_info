@@ -1,0 +1,201 @@
+-----------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/log_esberg_didm.txt
+  log type:  text
+ opened on:  10 Feb 2026, 19:00:15
+
+. do "C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/08_esberg_didm.do"
+
+. /* Test: Solo DID_M para Esberg (datos mensuales, 5 effects) */
+. 
+. clear all
+
+. set more off
+
+. cap set maxvar 32000
+
+. 
+. global path "C:/Users/Usuario/Downloads/dataverse_files/replication/replication"
+
+. cd "$path"
+C:\Users\Usuario\Downloads\dataverse_files\replication\replication
+
+. 
+. use "STATA/data_esberg.dta", clear
+
+. 
+. * Preparar unit_num y time_num
+. cap confirm string variable actorid
+
+. if _rc == 0 {
+.     encode actorid, gen(unit_num)
+.     drop actorid
+. }
+
+. else {
+.     gen unit_num = actorid
+. }
+
+. 
+. cap confirm string variable months
+
+. if _rc == 0 {
+.     encode months, gen(time_num)
+.     drop months
+. }
+
+. else {
+.     gen time_num = months
+. }
+
+. 
+. local Y "perc_foreign_policy"
+
+. local D "tweeted_exile"
+
+. local controls "log_tweets"
+
+. 
+. * Preprocesamiento
+. bysort unit_num: egen treat_mean = mean(`D')
+
+. drop if treat_mean == 1
+(596 observations deleted)
+
+. drop treat_mean
+
+. 
+. gen _ts = time_num if `D' == 1
+(19,737 missing values generated)
+
+. bysort unit_num: egen FirstTreat = min(_ts)
+(15,947 missing values generated)
+
+. replace FirstTreat = 0 if missing(FirstTreat)
+(15,947 real changes made)
+
+. drop _ts
+
+. 
+. gen rel_time = time_num - FirstTreat if FirstTreat > 0
+(15,947 missing values generated)
+
+. gen treat = (FirstTreat > 0)
+
+. 
+. di "=== Obs: " _N " ==="
+=== Obs: 21895 ===
+
+. di "=== Comenzando DID_M (5 effects) ==="
+=== Comenzando DID_M (5 effects) ===
+
+. 
+. cap noi did_multiplegt_dyn `Y' unit_num time_num `D', ///
+>     effects(5) placebo(0) cluster(unit_num) ///
+>     controls(`controls') graph_off
+
+
+--------------------------------------------------------------------------------
+             Estimation of treatment effects: Event-study effects
+--------------------------------------------------------------------------------
+
+             |  Estimate         SE      LB CI      UB CI          N  Switchers 
+-------------+------------------------------------------------------------------
+    Effect_1 |  .2246878   .4225644  -.6035232   1.052899       7046         67 
+    Effect_2 |  1.250022   .5171472   .2364316   2.263611       6955         67 
+    Effect_3 |  1.609922   .5865888    .460229   2.759615       6869         66 
+    Effect_4 |  .8588539   .4787079  -.0793965   1.797104       6785         66 
+    Effect_5 |  1.347403   .5888457    .193287    2.50152       6710         65 
+--------------------------------------------------------------------------------
+Test of joint nullity of the effects : p-value = .01273202
+
+
+--------------------------------------------------------------------------------
+               Average cumulative (total) effect per treatment unit
+--------------------------------------------------------------------------------
+
+             |  Estimate         SE      LB CI      UB CI          N     Switch  x Periods 
+-------------+-----------------------------------------------------------------------------
+  Av_tot_eff |  1.055365   .3353846   .3980236   1.712707      15135        331            
+--------------------------------------------------------------------------------
+Average number of time periods over which a treatment's effect is accumulated = 3.0151057
+
+
+The development of this package was funded by the European Union (ERC, REALLYCREDIBLE,GA N°101043899).
+
+. 
+. if _rc == 0 {
+.     scalar didm_est = .
+.     scalar didm_se  = .
+.     cap scalar didm_est = e(effect_average)
+.     cap scalar didm_se  = e(se_effect_average)
+.     if missing(scalar(didm_est)) {
+.         cap scalar didm_est = _b[Av_tot_eff]
+.         cap scalar didm_se  = _se[Av_tot_eff]
+.     }
+.     di ""
+
+.     di "=== DID_M (5 effects) ==="
+=== DID_M (5 effects) ===
+.     di "ATT: " scalar(didm_est)
+ATT: 1.0553654
+.     di "SE:  " scalar(didm_se)
+SE:  .33538462
+.     di "(R ref:    2.287520  SE: 0.525160)"
+(R ref:    2.287520  SE: 0.525160)
+.     ereturn list
+
+scalars:
+           e(Effect_1) =  .2246878468844824
+         e(N_effect_1) =  7046
+  e(N_switchers_effec
+    t_1)               =  67
+        e(se_effect_1) =  .4225644195661186
+           e(Effect_2) =  1.250021513699023
+         e(N_effect_2) =  6955
+  e(N_switchers_effec
+    t_2)               =  67
+        e(se_effect_2) =  .5171471900858928
+           e(Effect_3) =  1.609921849525901
+         e(N_effect_3) =  6869
+  e(N_switchers_effec
+    t_3)               =  66
+        e(se_effect_3) =  .5865887817988872
+           e(Effect_4) =  .8588538624389912
+         e(N_effect_4) =  6785
+  e(N_switchers_effec
+    t_4)               =  66
+        e(se_effect_4) =  .4787079449871394
+           e(Effect_5) =  1.347403309285995
+         e(N_effect_5) =  6710
+  e(N_switchers_effec
+    t_5)               =  65
+        e(se_effect_5) =  .5888456594870125
+  e(se_avg_total_effe
+    ct)                =  .3353846219881244
+  e(N_switchers_effec
+    t_average)         =  331
+  e(N_avg_total_effec
+    t)                 =  15135
+      e(Av_tot_effect) =  1.055365387458128
+     e(p_jointeffects) =  .0127320186533119
+
+macros:
+                e(cmd) : "did_multiplegt_dyn"
+         e(properties) : "b V"
+
+matrices:
+                  e(b) :  1 x 6
+                  e(V) :  6 x 6
+          e(variances) :  7 x 1
+          e(estimates) :  7 x 1
+. }
+
+. else {
+.     di "DID_M FALLO con rc = " _rc
+. }
+
+. 
+end of do-file
+
+. cap log close _all

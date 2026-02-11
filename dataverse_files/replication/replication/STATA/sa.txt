@@ -1,0 +1,557 @@
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/sa.txt
+  log type:  text
+ opened on:   9 Feb 2026, 18:00:48
+
+. 
+.   do "C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/01_bischof.do"
+
+. /*==============================================================
+>   Replicacion: Bischof & Wagner (2019) AJPS
+>   Equivalente a: papers/Bischof_Wagner_2019.R
+> 
+>   Y:      polarization
+>   D:      rtreatment
+>   Unit:   country (string -> encode a numerico)
+>   Time:   year
+>   FE paper original: country + decade (decade ya existe en datos)
+>   FE replicacion:    country + year
+>   Cluster: country
+>   Controles: ninguno
+> 
+>   Paquetes necesarios:
+>     ssc install reghdfe
+>     ssc install ftools
+>     ssc install eventstudyinteract
+>     ssc install did_multiplegt_dyn
+>     ssc install csdid
+>     ssc install drdid
+>     ssc install did_imputation
+> ==============================================================*/
+. 
+. clear all
+
+. set more off
+
+. 
+. * --- Instalar paquetes si no existen ---
+. cap which reghdfe
+
+. if _rc ssc install reghdfe
+
+. cap which ftools
+
+. if _rc ssc install ftools
+
+. cap which eventstudyinteract
+
+. if _rc ssc install eventstudyinteract
+
+. cap which did_multiplegt_dyn
+
+. if _rc ssc install did_multiplegt_dyn
+
+. cap which csdid
+
+. if _rc ssc install csdid
+
+. cap which drdid
+
+. if _rc ssc install drdid
+
+. cap which did_imputation
+
+. if _rc ssc install did_imputation
+
+. 
+. * --- Ruta base ---
+. global path "C:/Users/Usuario/Downloads/dataverse_files/replication/replication"
+
+. cd "$path"
+C:\Users\Usuario\Downloads\dataverse_files\replication\replication
+
+. 
+. 
+. *==============================================================
+. * 0. CARGAR Y PREPARAR DATOS
+. *==============================================================
+. 
+. use "STATA/data_bischof.dta", clear
+
+. 
+. * country es string, convertir a numerico
+. encode country, gen(unit_num)
+
+. drop country
+
+. 
+. * decade ya existe en los datos (valores 0, 1, 2...)
+. * year ya es numerico
+. 
+. * Variables principales
+. local Y "polarization"
+
+. local D "rtreatment"
+
+. 
+. di "=== DATOS CARGADOS ==="
+=== DATOS CARGADOS ===
+
+. describe
+
+Contains data from STATA/data_bischof.dta
+ Observations:           552                  
+    Variables:            10                  09 Feb 2026 17:51
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+year            double  %10.0g                
+decade          double  %10.0g                
+polarization    double  %10.0g                
+rtreatment      double  %10.0g                
+gdpgrowth       double  %10.0g                
+lunemployment   double  %10.0g                
+lparpol         double  %10.0g                
+lenp            double  %10.0g                
+threshold       double  %10.0g                
+unit_num        long    %14.0g     unit_num   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Sorted by: 
+     Note: Dataset has changed since last saved.
+
+. summarize `Y' `D' year decade unit_num
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+polarization |        534    2.081923    .2200548   1.549259   2.793284
+  rtreatment |        552    .2898551    .4541065          0          1
+        year |        552    1997.763    12.32013       1973       2016
+      decade |        552    2.326087    1.274705          0          4
+    unit_num |        552    8.519928    4.822396          1         17
+
+. 
+. 
+. *==============================================================
+. * 1. TWFE REPORTADO (FE del paper: country + decade)
+. *    R: feols(polarization ~ rtreatment | country + decade, cluster = "country")
+. *==============================================================
+. 
+. reghdfe `Y' `D', absorb(unit_num decade) cluster(unit_num)
+(MWFE estimator converged in 5 iterations)
+
+HDFE Linear regression                            Number of obs   =        534
+Absorbing 2 HDFE groups                           F(   1,     16) =       4.34
+Statistics robust to heteroskedasticity           Prob > F        =     0.0537
+                                                  R-squared       =     0.6738
+                                                  Adj R-squared   =     0.6604
+                                                  Within R-sq.    =     0.0581
+Number of clusters (unit_num) =         17        Root MSE        =     0.1282
+
+                              (Std. err. adjusted for 17 clusters in unit_num)
+------------------------------------------------------------------------------
+             |               Robust
+polarization | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+  rtreatment |   .1161635   .0557759     2.08   0.054    -.0020762    .2344031
+       _cons |   2.047117   .0167119   122.49   0.000      2.01169    2.082545
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+    unit_num |        17          17           0    *|
+      decade |         5           1           4     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. * Guardar con scalar (sobrevive a preserve/restore y clear)
+. scalar rep_est = _b[`D']
+
+. scalar rep_se  = _se[`D']
+
+. 
+. di ""
+
+
+. di "=== 1. REPORTED TWFE ==="
+=== 1. REPORTED TWFE ===
+
+. di "Estimate: " rep_est
+Estimate: .11616346
+
+. di "SE:       " rep_se
+SE:       .0557759
+
+. 
+. 
+. *==============================================================
+. * 2. PREPROCESAMIENTO (equivalente a data.preprocess en R)
+. *==============================================================
+. 
+. * 2a. Eliminar always-treated
+. bysort unit_num: egen treat_mean = mean(`D')
+
+. tab treat_mean
+
+ treat_mean |      Freq.     Percent        Cum.
+------------+-----------------------------------
+          0 |        246       44.57       44.57
+   .1538462 |         13        2.36       46.92
+   .2702703 |         37        6.70       53.62
+   .3043478 |         23        4.17       57.79
+   .3409091 |         44        7.97       65.76
+   .4318182 |         44        7.97       73.73
+   .5681818 |         44        7.97       81.70
+   .7045454 |         44        7.97       89.67
+   .8863636 |         44        7.97       97.64
+   .9230769 |         13        2.36      100.00
+------------+-----------------------------------
+      Total |        552      100.00
+
+. count if treat_mean == 1
+  0
+
+. di "Obs always-treated a eliminar: " r(N)
+Obs always-treated a eliminar: 0
+
+. drop if treat_mean == 1
+(0 observations deleted)
+
+. drop treat_mean
+
+. 
+. * 2b. FirstTreat (primer periodo de tratamiento por unidad)
+. gen _ts = year if `D' == 1
+(392 missing values generated)
+
+. bysort unit_num: egen FirstTreat = min(_ts)
+(246 missing values generated)
+
+. replace FirstTreat = 0 if missing(FirstTreat)
+(246 real changes made)
+
+. drop _ts
+
+. 
+. * 2c. Time_to_Treatment
+. gen rel_time = year - FirstTreat if FirstTreat > 0
+(246 missing values generated)
+
+. 
+. * 2d. Indicador de unidad tratada
+. gen treat = (FirstTreat > 0)
+
+. 
+. * Verificar
+. tab FirstTreat treat, m
+
+           |         treat
+FirstTreat |         0          1 |     Total
+-----------+----------------------+----------
+         0 |       246          0 |       246 
+      1978 |         0         44 |        44 
+      1986 |         0         44 |        44 
+      1992 |         0         44 |        44 
+      1998 |         0         44 |        44 
+      2002 |         0         44 |        44 
+      2005 |         0         13 |        13 
+      2007 |         0         37 |        37 
+      2010 |         0         23 |        23 
+      2015 |         0         13 |        13 
+-----------+----------------------+----------
+     Total |       246        306 |       552 
+
+. di "Obs restantes: " _N
+Obs restantes: 552
+
+. 
+. 
+. *==============================================================
+. * 3. TWFE REPLICADO (sin always-treated, FE: unit + year)
+. *    R: twfe.point.coef()
+. *==============================================================
+. 
+. reghdfe `Y' `D', absorb(unit_num year) cluster(unit_num)
+(MWFE estimator converged in 6 iterations)
+
+HDFE Linear regression                            Number of obs   =        534
+Absorbing 2 HDFE groups                           F(   1,     16) =       4.03
+Statistics robust to heteroskedasticity           Prob > F        =     0.0618
+                                                  R-squared       =     0.6972
+                                                  Adj R-squared   =     0.6602
+                                                  Within R-sq.    =     0.0611
+Number of clusters (unit_num) =         17        Root MSE        =     0.1283
+
+                              (Std. err. adjusted for 17 clusters in unit_num)
+------------------------------------------------------------------------------
+             |               Robust
+polarization | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+  rtreatment |   .1174725   .0584883     2.01   0.062     -.006517    .2414621
+       _cons |   2.046725   .0175246   116.79   0.000     2.009575    2.083876
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+    unit_num |        17          17           0    *|
+        year |        42           1          41     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. scalar twfe_est = _b[`D']
+
+. scalar twfe_se  = _se[`D']
+
+. 
+. di ""
+
+
+. di "=== 3. TWFE REPLICADO ==="
+=== 3. TWFE REPLICADO ===
+
+. di "Estimate: " twfe_est
+Estimate: .11747253
+
+. di "SE:       " twfe_se
+SE:       .05848825
+
+. 
+. 
+. *==============================================================
+. * 4. SUN & ABRAHAM (Interaction Weighted)
+. *    R: sa.point.coef() -> feols(Y ~ sunab(FirstTreat, year, att=TRUE))
+. *    Stata: eventstudyinteract
+. *==============================================================
+. 
+. * Indicador de nunca tratado (control cohort)
+. gen never_treat = (FirstTreat == 0)
+
+. 
+. * Dummies de relative time (omitiendo -1)
+. summ rel_time if treat == 1
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+    rel_time |        306    .9084967    14.42737        -29         38
+
+. local tmin = r(min)
+
+. local tmax = r(max)
+
+. 
+. * Generar dummies
+. local relvars ""
+
+. forvalues k = `tmin'/`tmax' {
+  2.     if `k' != -1 {
+  3.         gen _rt`=`k'+100' = (rel_time == `k')
+  4.         replace _rt`=`k'+100' = 0 if missing(_rt`=`k'+100')
+  5.         local relvars "`relvars' _rt`=`k'+100'"
+  6.     }
+  7. }
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+
+. 
+. * Lista de solo los post (k >= 0) para lincom despues
+. local postvars ""
+
+. forvalues k = 0/`tmax' {
+  2.     local postvars "`postvars' _rt`=`k'+100'"
+  3. }
+
+. 
+. * Correr Sun & Abraham
+. eventstudyinteract `Y' `relvars', ///
+>     cohort(FirstTreat) control_cohort(never_treat) ///
+>     absorb(unit_num year) vce(cluster unit_num)
+(obs=295)
+
+IW estimates for dynamic effects                        Number of obs =    534
+Absorbing 2 HDFE groups                                 F(286, 16)    =      .
+                                                        Prob > F      =      .
+                                                        R-squared     = 0.9042
+                                                        Adj R-squared = 0.7313
+                                                        Root MSE      = 0.1141
+                              (Std. err. adjusted for 17 clusters in unit_num)
+------------------------------------------------------------------------------
+             |               Robust
+polarization | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       _rt71 |   .3417077   .2135042     1.60   0.129     -.110901    .7943163
+       _rt72 |          0  (omitted)
+       _rt73 |  -.1123019   .0908431    -1.24   0.234    -.3048806    .0802768
+       _rt74 |   .1580031   .1430895     1.10   0.286     -.145333    .4613393
+       _rt75 |    -.00046   .2179515    -0.00   0.998    -.4624966    .4615765
+       _rt76 |   .2052251   .2232071     0.92   0.372    -.2679528    .6784031
+       _rt77 |   .0309066   .2532657     0.12   0.904    -.5059927    .5678059
+       _rt78 |   -.032606    .167075    -0.20   0.848    -.3867892    .3215772
+       _rt79 |    .045049   .1461377     0.31   0.762    -.2647491     .354847
+       _rt80 |  -.0314593   .1420484    -0.22   0.828    -.3325884    .2696699
+       _rt81 |  -.0621434   .0917769    -0.68   0.508    -.2567018    .1324151
+       _rt82 |   -.015894   .1052638    -0.15   0.882    -.2390432    .2072552
+       _rt83 |   .0235511   .0802248     0.29   0.773    -.1465178      .19362
+       _rt84 |   .0506506   .1066274     0.48   0.641    -.1753893    .2766906
+       _rt85 |  -.0339083   .0493716    -0.69   0.502    -.1385714    .0707549
+       _rt86 |  -.0768292    .064739    -1.19   0.253    -.2140698    .0604114
+       _rt87 |  -.0471476   .0690042    -0.68   0.504    -.1934299    .0991347
+       _rt88 |   .0055761    .065521     0.09   0.933    -.1333222    .1444743
+       _rt89 |  -.0201151   .0481217    -0.42   0.681    -.1221286    .0818984
+       _rt90 |  -.0000639   .0594733    -0.00   0.999    -.1261417    .1260139
+       _rt91 |   .0111561   .0537605     0.21   0.838     -.102811    .1251232
+       _rt92 |  -.0082008   .0674701    -0.12   0.905     -.151231    .1348294
+       _rt93 |  -.0118765   .0305596    -0.39   0.703    -.0766599     .052907
+       _rt94 |   .0584774   .0703363     0.83   0.418    -.0906288    .2075836
+       _rt95 |  -.0275859   .0539635    -0.51   0.616    -.1419835    .0868116
+       _rt96 |  -.0405724   .0537854    -0.75   0.462    -.1545925    .0734476
+       _rt97 |  -.0014218   .0360306    -0.04   0.969    -.0778033    .0749598
+       _rt98 |   .0183201    .041158     0.45   0.662    -.0689308    .1055711
+      _rt100 |   .0610395   .0465438     1.31   0.208     -.037629    .1597079
+      _rt101 |   .0284851   .0316687     0.90   0.382    -.0386494    .0956197
+      _rt102 |   .0664308   .0543262     1.22   0.239    -.0487356    .1815971
+      _rt103 |   .0229117   .0722122     0.32   0.755    -.1301713    .1759947
+      _rt104 |   .0454123    .081665     0.56   0.586    -.1277097    .2185343
+      _rt105 |    .019166   .0696937     0.28   0.787    -.1285781    .1669101
+      _rt106 |   .0390781   .0758288     0.52   0.613    -.1216719    .1998281
+      _rt107 |   .0486852   .0766426     0.64   0.534    -.1137898    .2111601
+      _rt108 |   .0854687   .0882448     0.97   0.347    -.1016019    .2725393
+      _rt109 |   .1065454   .1101666     0.97   0.348    -.1269974    .3400881
+      _rt110 |   .1962566   .0987056     1.99   0.064      -.01299    .4055031
+      _rt111 |   .1561467    .094536     1.65   0.118    -.0442607    .3565541
+      _rt112 |   .1414028   .1192757     1.19   0.253    -.1114505     .394256
+      _rt113 |   .1695214   .1238938     1.37   0.190    -.0931217    .4321645
+      _rt114 |   .2303748    .137679     1.67   0.114    -.0614916    .5222412
+      _rt115 |   .2805046   .1311215     2.14   0.048     .0025395    .5584698
+      _rt116 |    .302647   .0999238     3.03   0.008     .0908179    .5144761
+      _rt117 |   .1972317   .1396552     1.41   0.177    -.0988242    .4932876
+      _rt118 |   .1758615   .1267915     1.39   0.184    -.0929245    .4446475
+      _rt119 |   .0621347    .110716     0.56   0.582    -.1725727     .296842
+      _rt120 |   .0879671   .0953644     0.92   0.370    -.1141965    .2901307
+      _rt121 |   .1692751   .1583916     1.07   0.301       -.1665    .5050502
+      _rt122 |   -.009974   .1079408    -0.09   0.928    -.2387982    .2188501
+      _rt123 |  -.0220782   .1227964    -0.18   0.860    -.2823949    .2382386
+      _rt124 |   .0107558    .111373     0.10   0.924    -.2253444    .2468559
+      _rt125 |  -.0621341   .1155258    -0.54   0.598    -.3070378    .1827697
+      _rt126 |   .1088605   .1331244     0.82   0.426    -.1733507    .3910717
+      _rt127 |   .0695366   .1445724     0.48   0.637    -.2369432    .3760164
+      _rt128 |   .0202676   .1524825     0.13   0.896    -.3029808     .343516
+      _rt129 |   .0789589   .1803994     0.44   0.667    -.3034708    .4613886
+      _rt130 |   .0255383   .1542081     0.17   0.871    -.3013682    .3524448
+      _rt131 |   -.117549   .0610077    -1.93   0.072    -.2468797    .0117816
+      _rt132 |  -.1500033   .0514508    -2.92   0.010    -.2590741   -.0409325
+      _rt133 |  -.1587178    .070255    -2.26   0.038    -.3076517    -.009784
+      _rt134 |  -.2715175   .0916738    -2.96   0.009    -.4658573   -.0771777
+      _rt135 |  -.2845783   .1069386    -2.66   0.017    -.5112781   -.0578786
+      _rt136 |  -.2945031   .0708171    -4.16   0.001    -.4446287   -.1443775
+      _rt137 |  -.1916563   .1057426    -1.81   0.089    -.4158206     .032508
+      _rt138 |  -.2327911   .0919498    -2.53   0.022     -.427716   -.0378661
+------------------------------------------------------------------------------
+
+. 
+. * ATT agregado: promedio de coeficientes post
+. local npost = 0
+
+. local lincom_str ""
+
+. forvalues k = 0/`tmax' {
+  2.     local vname "_rt`=`k'+100'"
+  3.     cap di _b[`vname']
+  4.     if _rc == 0 {
+  5.         local npost = `npost' + 1
+  6.         if `npost' == 1 {
+  7.             local lincom_str "`vname'"
+  8.         }
+  9.         else {
+ 10.             local lincom_str "`lincom_str' + `vname'"
+ 11.         }
+ 12.     }
+ 13. }
+
+. 
+. lincom (`lincom_str') / `npost'
+invalid syntax
+r(198);
+
+end of do-file
+
+r(198);
+
+. 
+.   log close
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/sa.txt
+  log type:  text
+ closed on:   9 Feb 2026, 18:00:57
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

@@ -1,0 +1,275 @@
+=== Starting Bischof & Wagner 2019 Replication ===
+
+Loading helper functions...
+
+=== Loading Data ===
+Data dimensions: 552 11 
+Column names: country, year, decade, cltreat, polarization, rtreatment, gdpgrowth, lunemployment, lparpol, lenp, threshold 
+
+Number of units: 17 
+Number of time periods: 44 
+Treatment variable summary:
+
+  0   1 
+392 160 
+
+=== TWFE Regression (feols) ===
+OLS estimation, Dep. Var.: polarization
+Observations: 534
+Fixed-effects: country: 17,  decade: 5
+Standard-errors: Clustered (country) 
+           Estimate Std. Error t value Pr(>|t|)    
+rtreatment 0.116163   0.055776 2.08268 0.053685 .  
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+RMSE: 0.125562     Adj. R2: 0.660432
+                 Within R2: 0.058052
+
+=== Reported Estimate ===
+      estimate        se          lb        ub se.boot lb.boot ub.boot
+[1,] 0.1161635 0.0557759 0.006842696 0.2254842      NA      NA      NA
+
+=== Pre-processing Data ===
+Number of Missing Observations Removed:0.
+Number of Always Treated Observations Removed:0.
+
+=== TWFE Point Estimate (original data) ===
+      estimate         se          lb        ub    se.boot     lb.boot
+[1,] 0.1174725 0.05848825 0.002835553 0.2321095 0.06183499 -0.01367622
+       ub.boot
+[1,] 0.2104953
+
+=== TWFE Point Estimate (pre-processed data) ===
+      estimate         se          lb        ub    se.boot     lb.boot
+[1,] 0.1174725 0.05848825 0.002835553 0.2321095 0.06547683 -0.01376398
+       ub.boot
+[1,] 0.2407128
+
+=== Sun & Abraham Point Estimate ===
+       estimate         se           lb        ub    se.boot     lb.boot
+[1,] 0.07897896 0.03979049 0.0009895934 0.1569683 0.08221764 -0.06142097
+       ub.boot
+[1,] 0.2502878
+
+=== Stacked DID Point Estimate ===
+      estimate        se          lb        ub    se.boot     lb.boot   ub.boot
+[1,] 0.1219548 0.0611129 0.002173497 0.2417361 0.07161627 -0.02502351 0.2409467
+
+=== Callaway & Sant'anna (Not Yet Treated) ===
+     estimate se lb ub se.boot lb.boot ub.boot
+[1,]       NA NA NA NA      NA      NA      NA
+
+=== Callaway & Sant'anna (Never Treated) ===
+     estimate se lb ub se.boot lb.boot ub.boot
+[1,]       NA NA NA NA      NA      NA      NA
+
+=== DID_M Point Estimate ===
+ERROR: Evaluation failed in `$with_columns()`. 
+NULL
+
+=== FEct Point Estimate ===
+       estimate se lb ub    se.boot     lb.boot   ub.boot
+[1,] 0.08233389 NA NA NA 0.07572306 -0.06608058 0.2307484
+
+=== COMPARISON OF ALL POINT ESTIMATES ===
+
+--- Reported ---
+      estimate        se          lb        ub se.boot lb.boot ub.boot
+[1,] 0.1161635 0.0557759 0.006842696 0.2254842      NA      NA      NA
+
+--- Replicated ---
+      estimate         se          lb        ub    se.boot     lb.boot
+[1,] 0.1174725 0.05848825 0.002835553 0.2321095 0.06183499 -0.01367622
+       ub.boot
+[1,] 0.2104953
+
+--- TWFE ---
+      estimate         se          lb        ub    se.boot     lb.boot
+[1,] 0.1174725 0.05848825 0.002835553 0.2321095 0.06547683 -0.01376398
+       ub.boot
+[1,] 0.2407128
+
+--- Sun&Abraham ---
+       estimate         se           lb        ub    se.boot     lb.boot
+[1,] 0.07897896 0.03979049 0.0009895934 0.1569683 0.08221764 -0.06142097
+       ub.boot
+[1,] 0.2502878
+
+--- Stacked DID ---
+      estimate        se          lb        ub    se.boot     lb.boot   ub.boot
+[1,] 0.1219548 0.0611129 0.002173497 0.2417361 0.07161627 -0.02502351 0.2409467
+
+--- CS (NotYet) ---
+     estimate se lb ub se.boot lb.boot ub.boot
+[1,]       NA NA NA NA      NA      NA      NA
+
+--- CS (Never) ---
+     estimate se lb ub se.boot lb.boot ub.boot
+[1,]       NA NA NA NA      NA      NA      NA
+
+--- DID_M ---
+NULL
+
+--- FEct ---
+       estimate se lb ub    se.boot     lb.boot   ub.boot
+[1,] 0.08233389 NA NA NA 0.07572306 -0.06608058 0.2307484
+
+=== Dynamic TWFE ===
+Coefficients:
+     T     estimate         se            lb        ub   se.boot     lb.boot
+1  -28  0.266587702 0.13555515  0.0008996159 0.5322758 0.1832921  0.08850142
+2  -26 -0.087742729 0.09722449 -0.2783027377 0.1028173 0.1283246 -0.23748726
+3  -25  0.159116966 0.10379776 -0.0443266473 0.3625606 0.1341799 -0.02850676
+4  -24 -0.013994460 0.22356658 -0.4521849508 0.4241960 0.2599277 -0.50052061
+5  -23  0.229882958 0.17035855 -0.1040198086 0.5637857 0.1835578 -0.01453621
+6  -22  0.040726364 0.19594817 -0.3433320480 0.4247848 0.2092331 -0.26774434
+7  -21 -0.074115431 0.15371149 -0.3753899545 0.2271591 0.1808025 -0.35318840
+8  -20  0.003120409 0.19171015 -0.3726314869 0.3788723 0.2049942 -0.39829115
+9  -19 -0.030672978 0.15944643 -0.3431879723 0.2818420 0.1724221 -0.31412239
+10 -18 -0.089386859 0.12136585 -0.3272639334 0.1484902 0.1427452 -0.39004213
+     ub.boot
+1  0.6097243
+2  0.1083410
+3  0.4317244
+4  0.4796365
+5  0.6062649
+6  0.4217936
+7  0.2907464
+8  0.3910036
+9  0.3199537
+10 0.1569142
+
+=== Dynamic Sun & Abraham ===
+Coefficients:
+     T     estimate         se          lb         ub   se.boot     lb.boot
+1  -28  0.341707671 0.20754468 -0.06507991 0.74849525 0.1587852  0.04222914
+2  -26 -0.107727525 0.08477562 -0.27388775 0.05843269 0.1123352 -0.54620761
+3  -25  0.160290284 0.05036911  0.06156682 0.25901375 0.1581855 -0.11234460
+4  -24  0.001064755 0.07499397 -0.14592342 0.14805293 0.2351437 -0.45819299
+5  -23  0.207512283 0.05722671  0.09534793 0.31967663 0.2366596 -0.16221036
+6  -22  0.033193751 0.04666100 -0.05826181 0.12464931 0.2756241 -0.40142112
+7  -21 -0.031081239 0.04651502 -0.12225068 0.06008820 0.1819424 -0.35212056
+8  -20  0.046573742 0.04241988 -0.03656922 0.12971671 0.1588421 -0.25034506
+9  -19 -0.029934478 0.05947499 -0.14650546 0.08663651 0.1491684 -0.26569933
+10 -18 -0.060999774 0.04619246 -0.15153700 0.02953745 0.1027809 -0.24263408
+       ub.boot
+1   0.62075430
+2  -0.01950499
+3   0.39265700
+4   0.50351210
+5   0.57557204
+6   0.43682329
+7   0.36152365
+8   0.35236776
+9   0.29878730
+10  0.13464091
+
+=== Dynamic Stacked DID ===
+Coefficients:
+     T    estimate         se          lb         ub    se.boot     lb.boot
+1  -28  0.22894430 0.14584862 -0.05691898 0.51480759 0.16099615 -0.03997480
+2  -26  0.01968629 0.05469791 -0.08752162 0.12689420 0.05446027 -0.10208669
+3  -25  0.16761551 0.07812587  0.01448881 0.32074221 0.09625794  0.01199187
+4  -24 -0.01273743 0.18371123 -0.37281144 0.34733659 0.25285509 -0.53572869
+5  -23  0.21483751 0.14643902 -0.07218297 0.50185799 0.18203438 -0.04608852
+6  -22  0.04051898 0.17287851 -0.29832290 0.37936086 0.20928460 -0.27335958
+7  -21 -0.04932698 0.13143275 -0.30693517 0.20828121 0.16918394 -0.30612849
+8  -20  0.03477668 0.12682003 -0.21379058 0.28334394 0.17366331 -0.32379145
+9  -19 -0.04548929 0.10953695 -0.26018171 0.16920312 0.14882329 -0.31616892
+10 -18 -0.10286071 0.08271774 -0.26498748 0.05926605 0.11835797 -0.34129936
+      ub.boot
+1  0.56010994
+2  0.09417415
+3  0.33982712
+4  0.45279425
+5  0.53470895
+6  0.34742284
+7  0.34877763
+8  0.34870892
+9  0.29380384
+10 0.13350583
+
+=== Dynamic CS (Not Yet Treated) ===
+Coefficients:
+     T estimate se lb ub
+1  -41        0 NA NA NA
+2  -38        0 NA NA NA
+3  -37        0 NA NA NA
+4  -36        0 NA NA NA
+5  -35        0 NA NA NA
+6  -34        0 NA NA NA
+7  -33        0 NA NA NA
+8  -32        0 NA NA NA
+9  -31        0 NA NA NA
+10 -30        0 NA NA NA
+
+=== Dynamic CS (Never Treated) ===
+Coefficients:
+     T estimate se lb ub
+1  -41        0 NA NA NA
+2  -38        0 NA NA NA
+3  -37        0 NA NA NA
+4  -36        0 NA NA NA
+5  -35        0 NA NA NA
+6  -34        0 NA NA NA
+7  -33        0 NA NA NA
+8  -32        0 NA NA NA
+9  -31        0 NA NA NA
+10 -30        0 NA NA NA
+
+=== Dynamic DID_M ===
+ERROR: Evaluation failed in `$with_columns()`. 
+
+=== FEct Dynamic ===
+Coefficients:
+     T     estimate    se.boot     lb.boot    ub.boot
+1  -26  0.068931388 0.09985095 -0.12677287 0.26463565
+2  -25  0.107226634 0.03743215  0.03386098 0.18059229
+3  -24  0.115420373 0.10975688 -0.09969916 0.33053991
+4  -23  0.162986321 0.10331763 -0.03951251 0.36548515
+5  -22 -0.073353625 0.09050840 -0.25074683 0.10403958
+6  -21 -0.048515472 0.05646379 -0.15918247 0.06215153
+7  -20  0.006252999 0.07618478 -0.14306643 0.15557243
+8  -19 -0.029482739 0.05562231 -0.13850047 0.07953499
+9  -18 -0.047557116 0.03735807 -0.12077759 0.02566336
+10 -17 -0.031321382 0.06106835 -0.15101315 0.08837039
+
+=== PanelMatch ===
+Matches created with 5 lags
+
+Standard errors computed with 1000 Weighted bootstrap samples
+
+Estimate of Average Treatment Effect on the Treated (ATT) by Period:
+Placebo Test...
+Coefficients:
+    T     estimate    se.boot     lb.boot   ub.boot
+1  -4  0.034366084 0.40214582 -0.75383973 0.8225719
+2  -3  0.048013761 0.51693489 -0.96517863 1.0612062
+3  -2  0.042360175 0.51080189 -0.95881153 1.0435319
+4  -1 -0.013570614 0.40386137 -0.80513890 0.7779977
+5   0  0.000000000 0.00000000  0.00000000 0.0000000
+6   1  0.036063274 0.03885641 -0.04009529 0.1122218
+7   2  0.031538276 0.04830714 -0.06314371 0.1262203
+8   3  0.044598586 0.04445714 -0.04253741 0.1317346
+9   4  0.002516766 0.07034725 -0.13536384 0.1403974
+10  5  0.013074247 0.08636580 -0.15620272 0.1823512
+
+=== FEct Placebo Test ===
+
+=== Summary Statistics ===
+Number of units: 17 
+Pure control units: 8 
+Always treated units: 0 
+Number of observations: 534 
+Obs from always treated: 0 
+Obs from pure controls: 239 
+
+=== Pre-trend and Diagnostic Tests ===
+                                 p-value
+F test                                NA
+Equivalence test (default)         0.714
+Equivalence test (threshold=ATT)   0.714
+Placebo test                       0.666
+Carryover effect test                 NA
+
+=== DONE ===

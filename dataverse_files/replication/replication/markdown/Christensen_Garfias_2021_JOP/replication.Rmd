@@ -1,0 +1,977 @@
+---
+title: "Christensen and Garfias (2021)"
+output:
+  pdf_document: 
+    latex_engine: xelatex
+  html_document:
+    df_print: paged
+toc: yes
+bibliography: ref_replication_papers.bib
+link-citations: yes
+---
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+#can change the root.dir
+knitr::opts_knit$set(root.dir = dirname(dirname(getwd())))
+```
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+set.seed(1346)
+source("code//supp_functions.R")
+source("code/supp_bacon.R")
+```
+
+```{r include = FALSE}
+knitr::opts_chunk$set(echo=FALSE)
+```
+
+## Summary
+
+This paper compares changes in property tax revenue in municipalities that update their cadastre, relative to the change in municipalities that do not. The paper finds property tax revenues rise by over 10\% in municipalities that update their cadastre.
+
+
+
+\textbf{Model.} We focus on \textbf{Colum 1 of Table 2} in the paper. The basic specification is 
+$\log \left(\mathrm{IPTU}_{i t}\right)=\beta \text { Cadastre Update }{ }_{i t}+\lambda_{t}+\gamma_{i}+\varepsilon_{i t}$.
+The outcome is the log of property tax revenues and the treatment is whether the cadastre is updated. The authors use a two-way fixed effects (TWFE) model and report robust standard errors clustered at the municipality level. 
+
+
+```{=latex}
+\begin{table}[!ht]
+    \centering
+    \begin{tabular}{ll}
+    \hline\hline
+        Replication Summary &  \\\hline
+        Unit of analysis & Municipality \\ 
+        Treatment & Cadastre \\ 
+        Outcome & Logged property tax revenue \\ 
+        Treatment type & Staggered \\ 
+        Outcome type & continuous \\ 
+        Fixed Effects & Unit+Time \\ \hline
+    \end{tabular}
+\end{table}
+```
+
+\textbf{Plotting treatment status.} First, we plot the treatment status in the data. In the figure below, each column represents a time period (a year) and each row represents a unit (a municipality). There exists a large ratio of always-treated units.
+
+
+```{r, chris1, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+df <- readRDS("rawdata//Christensen_Garfias_2021_JOP.rds")
+y <- "logiptu"
+d <- "cad_update"
+f <- c("c6_ibge", "year")
+unit <- "c6_ibge"
+time <- "year"
+clust <- "c6_ibge"
+controls <- c()  
+#View the outcome
+p.treatment <- panelview(Y=y, D=d, X=controls, index = f, data = df, xlab = "Time Period", ylab = "Unit", display.all = TRUE,
+          gridOff = TRUE, by.timing = TRUE, cex.legend=5, cex.axis= 5, cex.main = 10, cex.lab = 5)
+```
+
+
+\textbf{Plotting the outcome variable.} We plot the trajectory of the average outcome for each cohort. The trajectory of the control cohort is depicted in gray. For the ever-treated cohorts, we mark their pre-treatment periods in light blue and highlight their post-treatment periods in deep blue. 
+
+```{r,chris2,warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+#View the outcome
+p.outcome <- panelview(Y=y, D=d, X=controls, index=f, data=df, type="outcome", main="", 
+                  ylab="Logged property tax revenue", by.cohort=TRUE,  
+                  cex.legend=3, cex.lab=3, cex.main.sub = 6)
+```
+
+## Point Estimates
+
+We first present the regression result following the authors' original specification and conduct a Goodman-bacon decomposition using the original specification. We then drop the always-treated units and apply TWFE, Stacked DID, IW  (Sun \& Abraham) estimator, CS (Callaway \& Sant'anna) estimator, DIDM estimator, and imputation estimator (FEct) to the data. The point estimates and their 95\% CIs are shown in the figure below. Throughout the analysis, we use blue and black bars to represent confidence intervals (CIs) based on cluster-robust SEs and cluster-bootstrapped CIs, respectively.
+
+\textit{Original Results} 
+
+```{r,chris3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=6, fig.align='center', cache=TRUE,echo=TRUE}
+sol <- feols(logiptu~cad_update|c6_ibge+year,data = df,cluster = "c6_ibge")
+summary(sol)
+```
+
+
+```{r,chris3.output,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=FALSE}
+est <- sol$coeftable[1,]
+est.out <- matrix(NA,nrow=1,ncol = 7)
+est.out[1,1] <- est[1]
+est.out[1,2] <- est[2]
+est.out[1,3] <- est[1] - 1.96*est[2]
+est.out[1,4] <- est[1] + 1.96*est[2]
+est.out[1,5] <- est.out[1,6] <- est.out[1,7] <- NA
+colnames(est.out) <- c("estimate","se","lb","ub","se.boot","lb.boot","ub.boot")
+report.est <- est.out
+```
+
+
+\textit{Goodman-Bacon Decomposition}
+In the Goodman-Bacon decomposition, green triangles represent the estimates of 2-by-2 DIDs that use the always-treated units as ``controls," which are all positive and have large weights on the original estimated ATT.
+
+```{r,chris.bacon, warning=FALSE,message=FALSE, cache=TRUE, results='hide'}
+df.bacon <- df[complete.cases(df[,c(y,d,f)]),]
+bacon_plot <- get_bacon(data = df.bacon,Y=y,D=d,index=f)
+ggsave(bacon_plot,filename = "graphs/bacon/chris_bacon.pdf",width = 7,height = 5)
+bacon_plot
+```
+
+```{r,chris.bacon1, warning=FALSE, fig.height=4, fig.width=6,fig.align='center'}
+#bacon_plot
+```
+
+```{r,chris.pre.process,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE, results='hide'}
+data.use <- data.preprocess(data=df,Y=y,D=d,X=controls,
+                            index = f, cluster = f[1])
+```
+
+```{r,chris.point.twfe1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est <- twfe.point.coef(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.point.twfe2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.2 <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.point.sa,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+sa.point.est <- sa.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.point.stack,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+stack.point.est <- stack.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.point.cs1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+cs.point.notyet.est <- cs.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.point.cs2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+cs.point.nevertreat.est <- cs.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1],control_group = 'nevertreated')
+```
+
+```{r,chris.point.didm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=9, fig.align='center', cache=TRUE}
+didm.est <- get.didm.boot.results(data=data.use,Y=y,D=d,placebo = 0,
+                             X = controls,id = f[1],time = f[2])
+didm.point.est <- didm.est$point
+```
+
+
+```{r,chris.point.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f)
+fect.point.est <- fect.point.est$point
+```
+
+The results given by these estimators are shown in the figure below.
+
+```{r,chris.point.compare,warning=FALSE,  message=FALSE, fig.height=4, fig.width=9, fig.align='center'}
+output_list <- list(report.est,twfe.point.est,twfe.point.est.2,sa.point.est,stack.point.est,cs.point.notyet.est,cs.point.nevertreat.est,didm.point.est,fect.point.est)
+name_list <- c("Reported","Replicated","TWFE","Sun&Abraham","Stacked\nDID","Callaway\nSant'anna \n(NotYet)","Callaway\nSant'anna \n(Never)","DID_M","FEct")
+g <- point_compare(output_list,name_list,xlim = c(0.5,9.5))
+```
+
+```{r,chris.point.compare.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+tosave <- g[['data']]
+save(tosave,file = "./output//estimates//chris.RData")
+```
+
+
+```{r,chris.twfe.LDV,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.LDV <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],LDV = 1)
+```
+
+```{r,chris.twfe.ULT,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.ULT <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],ULT = 1)
+```
+
+```{r,chris.fect.LDV,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est.LDV <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,LDV = 1)
+fect.point.est.LDV <- fect.point.est.LDV$point
+```
+
+```{r,chris.fect.ULT,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est.ULT <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,ULT = 1)
+fect.point.est.ULT <- fect.point.est.ULT$point
+```
+
+
+After excluding the always-treated units, the statistical significance of the TWFE estimate diminishes, though it remains positive. The Stacked DID, IW estimator, CS estimator, and FEct all produce negative results. Only the CS estimator utilizing not-yet treated units as the control group yields result that is not statistically significant. There are also notable differences in the magnitude of estimated ATT across these estimators. 
+
+```{r,chris.point.compare2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=9, fig.align='center',eval=FALSE}
+output_list <- list(twfe.point.est.2,twfe.point.est.LDV,twfe.point.est.ULT,
+                    fect.point.est,fect.point.est.LDV,fect.point.est.ULT)
+name_list <- c("TWFE","TWFE+LDV","TWFE+ULT",
+               "FEct","FEct+LDV","FEct+ULT")
+g1 <- point_compare(output_list,name_list,ylim = c(-0.4,0.4),xlim = c(0.5,6.5))
+```
+
+```{r,chris.point.compare.save1,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5,eval=FALSE, fig.align='center'}
+tosave1 <- g1[['data']]
+save(tosave1,file = "./output//estimates//chris_1.RData")
+```
+
+
+
+
+## Dynamic Treatment Effects
+
+We then move onto estimating dynamic treatment effects (DTEs) and obtaining following event study plots. 
+
+```{r,chris.dynamic.twfe,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.result <- twfe.dynamic.coef(data = data.use, Y=y,D=d,X = controls, 
+                                 index = f,cluster = f[1])
+```
+
+```{r,chris.dynamic.sa,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+sa.result <- sa.dynamic.coef(data = data.use, Y=y,D=d,X = controls, 
+                             index = f,cluster = f[1])
+```
+
+```{r,chris.dynamic.stack,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+stack.result <- stack.dynamic.coef(data = data.use, Y=y,D=d,X = controls, 
+                                   index = f,cluster = f[1])
+```
+
+```{r,chris.dynamic.cs1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+cs.result.1 <- cs.dynamic.coef(data = data.use, Y=y,D=d,X = controls, index = f,cluster = f[1],control_group = 'notyettreated',base_period = 'universal')
+```
+
+```{r,chris.dynamic.cs2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+cs.result.2 <- cs.dynamic.coef(data = data.use, Y=y,D=d,X = controls, index = f,cluster = f[1],control_group = 'nevertreated',base_period = 'universal')
+```
+
+```{r,chris.dynamic.didm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=9, fig.align='center', cache=TRUE}
+didm.est <- get.didm.results(data=data.use,Y=y,D=d,
+                             X = controls,id = f[1],time = f[2])
+didm.dynamic.est <- didm.est$dynamic
+```
+
+
+
+```{r,chris.dynamic.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.result <- fect.coef(data = data.use, 
+                         Y=y,D=d,X = controls, index = f)
+```
+
+
+
+```{r,chris.dynamic.pm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,results = "hide"}
+pm.result <- pm.coef(data = data.use, Y=y,D=d,X = controls, index = f,lag = 3, 
+                     lead = 3)
+```
+
+```{r,chris.dynamic.balance,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.balance <- fect.balance.coef(data = data.use, Y=y,D=d,X = controls, index = f,lag = 3, lead = 3)
+```
+
+```{r,chris.dynamic.plot,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe <- get_plot(twfe.result,xlim = c(-10,11),ylim = c(-2,2),main = "TWFE")
+p.sa <- get_plot(sa.result,xlim = c(-10,11),ylim = c(-2,2),main = "Sun&Abraham")
+p.stack <- get_plot(stack.result,xlim = c(-10,11),ylim = c(-2,2),main = "Stack DID")
+p.cs.1 <- get_plot(cs.result.1,xlim = c(-10,11),ylim = c(-2,2),main = "Callaway&Sant'anna \n(Not Yet Treated)")
+p.cs.2 <- get_plot(cs.result.2,xlim = c(-10,11),ylim = c(-2,2),main = "Callaway&Sant'anna \n(Never Treated)")
+p.didm <- get_plot(didm.dynamic.est,xlim = c(-10,11),ylim = c(-2,2),main = "DID_M")
+p.fect <- get_plot(fect.result$dynamic,xlim = c(-10,11),ylim = c(-2,2),main = "FEct")
+p.pm <- get_plot(pm.result$dynamic,xlim = c(-2,4),ylim = c(-0.3,0.3),main = "PanelMatch")
+p.balance <- get_plot(fect.balance$dynamic,xlim = c(-2,4),ylim = c(-0.3,0.3),main = "Fect (Balance)")
+```
+
+```{r,chris.dynamic.plot2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe + p.fect
+```
+
+```{r,chris.dynamic.plot3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.stack + p.sa
+```
+
+```{r,chris.dynamic.plot4,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.cs.1 + p.cs.2
+```
+
+```{r,chris.dynamic.plot5,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.didm + patchwork::plot_spacer()
+```
+
+
+
+With the exception of the DTE estimated using FEct, all other estimated DTEs display a significant downward trend. This indicates a substantial violation to the parallel trend (PT) assumption. Considering the average outcome figure above, this violation can be attributed to the notably different trends between the pure-control cohort and ever-treated cohorts.
+
+
+
+\textbf{DTE of a Balanced Subsample}
+
+We also estimate the DTE using PanelMatch (lead $=4$ and lag $=3$ ). This method estimates treatment effects only for treated units with complete post-treatment (lead) and pre-treatment (lag) periods surrounding the treatment. Note that PanelMatch focuses on a subgroup of treated units and does not incorporate time-varying covariates into the outcome model. Therefore, its estimated treatment effect is not directly comparable to other HTE-robust estimators.
+
+```{r,chris.dynamic.balance.1,warning=FALSE,  message=FALSE, fig.height=3.5, fig.width=3.5,eval=FALSE, fig.align='center'}
+output_list <- list(pm.result$point,fect.balance$point)
+name_list <- c("PanelMatch","Balanced  \nFEct")
+g.balance <- point_compare(output_list,name_list,ylim = c(-0.1,0.3),color_use = 'black',xlim = c(0.5,2.5))
+```
+
+```{r,chris.point.compare.save2,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5,eval=FALSE, fig.align='center'}
+tosave2 <- g.balance[['data']]
+save(tosave2,file = "./output//estimates//chris_2.RData")
+```
+
+```{r,chris.dynamic.balance.2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+p.pm
+```
+
+
+
+## Diagnostic Tests
+
+Based on FEct, we conduct several diagnostic tests, including testing for (no) pre-trend and a placebo test for (no) anticipation effects. 
+
+```{r,chris.dynamic.placebo,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+out.fect <- fect.result$out
+out.fect.placebo <- fect(data = data.use, Y = y, D = d, 
+                         X = controls, index = f, placeboTest = T, placebo.period = c(-2,0), se = 1)
+```
+
+```{r,chris.dynamic.placebo.compare,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+g.fect <- plot(out.fect,ylim = c(-0.7,0.1), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5) 
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = c(-0.7,0.1), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5)
+g.placebo
+```
+
+```{r,chris.dynamic.placebo.compare2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+g.fect <- plot(out.fect,ylim = c(-0.7,0.2), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",stats = "none",stats.labs = "p-value",cex.text = 1.6,pre.periods = c(-10,0)) 
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = c(-0.7,0.2), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "")
+```
+
+```{r,chris.dynamic.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+index <- "chris"
+try(ggsave(p.treatment,filename = paste0("graphs/panelview_treatment/",index,"_pv_tr.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.outcome,filename = paste0("graphs/panelview_outcome/",index,"_pv_outcome.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.twfe,filename = paste0("graphs/twfe/",index,"_twfe.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.fect,filename = paste0("graphs/fect/",index,"_fect.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect,filename = paste0("graphs/fect_entry/",index,"_fect_entry.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect.exit,filename = paste0("graphs/fect_exit/",index,"_fect_exit.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.placebo,filename = paste0("graphs/placebo/",index,"_placebo.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.carryover,filename = paste0("graphs/carryover/",index,"_carryover.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.balance,filename = paste0("graphs/fect_balance/",index,"_fect_balance.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.pm,filename = paste0("graphs/panelmatch/",index,"_pm.png"),width = 5,height = 5),silent = T)
+
+try(ggsave(p.sa,filename = paste0("graphs/iw/",index,"_iw.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.stack,filename = paste0("graphs/stack/",index,"_stack.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.cs.1,filename = paste0("graphs/cs_notyet/",index,"_cs1.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.cs.2,filename = paste0("graphs/cs_never/",index,"_cs2.png"),width = 5,height = 5),silent = T)
+try(ggsave(bacon_plot,filename = paste0("graphs/bacon/",index,"_bacon.png"),width = 5,height = 5),silent = T)
+```
+
+```{r,chris.save4,warning=FALSE,  message=FALSE, cache=TRUE}
+df <- df[complete.cases(df[,c(d,f,y,controls)]),]
+unit.mean <- aggregate(df[,d], list(df[,unit]), FUN=mean) 
+n.unit <- dim(unit.mean)[1]
+n.control <- sum(unit.mean[,2]==0)
+n.always <- sum(unit.mean[,2]==1)
+n.obs <- dim(df)[1]
+obs.always <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==1),1]),])[1]
+obs.control <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==0),1]),])[1]
+
+output4 <-  c(out.fect.placebo$est.avg[1,c(1,2)],n.unit,n.control,n.always,n.obs,obs.control,obs.always)
+names(output4) <- c("placebo.att","placebo.att.se","num.unit","unit.purecontrol","unit.always","num.obs","obs.purecontrol","obs.always")
+save(output4,file = "./output//estimates//chris_4.RData")
+```
+
+
+
+\textit{Test Results}
+
+```{r,chris.test,warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+test.out <- rbind(round((plot(out.fect, stats = c("F.p"), pre.periods = c(-10,0), return.test = TRUE))$test.out$f.p, digits = 3), 
+                  round(plot(out.fect, stats = "equiv.p", type = "equiv", pre.periods = c(-10,0),
+                       return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(plot(out.fect, stats = "equiv.p", type = "equiv", pre.periods = c(-10,0),
+                       tost.threshold = abs(out.fect$att.avg), return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(out.fect.placebo$test.out$placebo.p, digits = 3),
+                  NA)
+rownames(test.out) <- c("F test", "Equivalence test (default)","Equivalence test (threshold=ATT)", "Placebo test", "Carryover effect test")
+colnames(test.out)<-c("p-value")
+print(test.out, digits = 3)
+save(test.out,file = paste0("output/tests/",index,"_test.RData"))
+```
+
+We find evidence for a violation of the PT with the placebo test and the $F$-test for no pretrend. However, the equivalence test rejects the null that the residuals in pre-treatment periods exceed the estimated ATT. 
+
+
+
+## Sensitivity Analysis
+
+After holding out three pre-treatment periods, the estimated ATT derived from the FEct estimator is not significant. 
+
+We assess the robustness of the estimated dynamic treatment effects using the method proposed by Rambachan and Roth (2022) under $\bar{M}=0$ and $\bar{M}=0.5$. The period-wise robust confidence sets for the DTE are depicted in green and pink, respectively. The breakdown threshold is $\tilde{M} = 0$.
+
+
+
+```{r, chris.placebo.0,warning=FALSE, message=FALSE,cache=TRUE}
+out.fect.placebo <- fect(data = data.use, Y = y, D = d, 
+                         X = controls, 
+                         index = f, placeboTest = T, placebo.period = c(-2,0), se = 1)
+```
+
+```{r,chris.placebo.honest,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+T.post <- max(as.numeric(rownames(out.fect.placebo$est.att)))
+index.use <- which(rownames(out.fect.placebo$est.att) %in% as.character(c(-2:T.post)))
+beta.hat.p<- out.fect.placebo$est.att[index.use,1]
+
+vcov.hat.p <- out.fect.placebo$att.vcov[index.use,index.use]
+count <- out.fect.placebo$count[which(rownames(out.fect.placebo$est.att) %in% as.character(c(1:T.post)))]
+
+honest.result.p <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                             sigma = vcov.hat.p,
+                                                             numPrePeriods = 3,
+                                                             numPostPeriods = T.post,
+                                                             l_vec = count/sum(count),
+                                                             Mbarvec = seq(0,0.1,by=0.05)) 
+
+originalResults.p <- constructOriginalCS(betahat = beta.hat.p,
+                                       sigma = vcov.hat.p,
+                                       numPrePeriods = 3,
+                                       numPostPeriods = T.post,
+                                       l_vec = count/sum(count))
+
+```
+
+
+```{r,chris.placebo.honest.save, warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+p.honest <- HonestDiDFEct::createSensitivityPlot_relativeMagnitudes(honest.result.p, originalResults.p)
+p.honest
+
+try(ggsave(p.honest,filename = paste0("graphs/honest_fect_placebo/",index,"_honest.png"),width = 5,height = 3),silent = T)
+```
+
+
+
+
+```{r,chris.placebo.honest.gap,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+T.post <- max(as.numeric(rownames(out.fect.placebo$est.att)))
+index.use <- which(rownames(out.fect.placebo$est.att) %in% as.character(c(-2:T.post)))
+beta.hat.p<- out.fect.placebo$est.att[index.use,1]
+vcov.hat.p <- out.fect.placebo$att.vcov[index.use,index.use]
+count <- out.fect.placebo$count[which(rownames(out.fect.placebo$est.att) %in% as.character(c(1:T.post)))]
+dte_base <- rep(0,T.post)
+
+dte_output <- cbind.data.frame(lb = c(), 
+                               ub = c(), 
+                               method = c(), 
+                               Delta = c(), 
+                               Mbar = c(),
+                               post = c())
+
+for(t.post in c(1:T.post)){
+  dte_l <- dte_base
+  dte_l[t.post] <- 1
+  honest.dte <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                            sigma = vcov.hat.p,
+                                                            numPrePeriods = 3,
+                                                            numPostPeriods = T.post,
+                                                            l_vec = dte_l,
+                                                            Mbarvec = c(0,0.25,0.5))
+  
+  honest.dte <- as.data.frame(honest.dte)
+  honest.dte$post <- t.post
+  
+  dte_output <- rbind(dte_output,honest.dte)
+}
+
+```
+
+
+```{r,chris.honest.att1.p,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+honest.result.att1.p <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                                  sigma = vcov.hat.p,
+                                                                  numPrePeriods = 3,
+                                                                  numPostPeriods = T.post,
+                                                                  l_vec = count/sum(count),
+                                                                  Mbarvec =  c(0,0.25,0.5,1)) 
+
+out.save.att1.p <- c(honest.result.att1.p$lb,honest.result.att1.p$ub)
+
+save(out.save.att1.p,file = paste0("output/honests/",index,"_honest_p.RData"))
+```
+
+
+```{r,chris.placebo.honest.gap.p, warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+fect.output.p <- as.data.frame(out.fect.placebo$est.att)
+fect.output.p$Time <- as.numeric(rownames(fect.output.p))
+
+p.placebo.honest <- esplot(fect.output.p,Period = 'Time',Estimate = 'ATT', main = "",
+                        SE = 'S.E.',CI.lower = "CI.lower", ylab = "Coefficients and 95% CI",
+                        CI.upper = 'CI.upper',xlim = c(-10,11),ylim = c(-3,1.5),Count = 'count',show.count = TRUE)
+dte_output <- as.data.frame(dte_output)
+
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=post+0.2,ymin=lb,ymax=ub),data = dte_output[which(dte_output$Mbar==0.5),],color = 'maroon1',linewidth = 0.8)
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=post+0.2,ymin=lb,ymax=ub),data = dte_output[which(dte_output$Mbar==0),],color = '#228B22',linewidth =0.8)
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=Time,ymin=CI.lower,ymax=CI.upper),data = fect.output.p[which(fect.output.p$Time%in%c(-2:0)),],color = 'blue',linewidth = 0.8)
+
+p.placebo.honest
+
+try(ggsave(p.placebo.honest,filename = paste0("graphs/honest_fect_placebo_gap/",index,"_honest_placebo.png"),width = 5,height = 5),silent = T)
+```
+
+
+
+
+
+
+
+
+## Summary of Findings
+
+First, the presence of a substantial proportion of units that are always treated noticeably biases the estimated ATT upward under the original TWFE specification. Second, the primary finding of the chosen model does not hold when HTE-robust estimators are used, suggesting the initial conclusion's vulnerability to heterogeneity in treatment effects. Third, it is highly likely that the PT is violated due to significant divergence in outcome trends between the ever-treated cohorts and pure-control cohorts. The substantial disparity among various HTE-robust estimators can be attributed to their varying degrees of reliance on the control cohort within their estimation strategies.
+
+
+## Subsample Summary
+
+We also examine the subsample used by the authors to generate the DTE/event-study plot Figure 1(B). This subsample differs from the original dataset in two key aspects. First, it excludes the always-treated units, focusing solely on the ever-treated cohorts. Second, it uses data between 2007 and 2014, designating the cohort treated in 2007 as the always-treated cohort and the cohort treated in 2015 as the control cohort within this subsample.
+
+
+
+```{r, chris.sub1, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+df <- readRDS("rawdata//Christensen_Garfias_2021_JOP.rds")
+df <- df[which(df$anyswitch_period==1),]
+df <- df[which(df$year<=2014),]
+y <- "logiptu"
+d <- "cad_update"
+f <- c("c6_ibge", "year")
+unit <- "c6_ibge"
+time <- "year"
+clust <- "c6_ibge"
+controls <- c()  
+#View the outcome
+p.treatment <- panelview(Y=y, D=d, X=controls, index = f, data = df, xlab = "Time Period", ylab = "Unit", display.all = TRUE,
+          gridOff = TRUE, by.timing = TRUE, cex.legend=5, cex.axis= 5, cex.main = 10, cex.lab = 5)
+```
+
+\textit{View the outcome}
+
+```{r,chris.sub2,warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+#View the outcome
+p.outcome <- panelview(Y=y, D=d, X=controls, index=f, data=df, type="outcome", main="", 
+          ylab="Property Tax Revenue", by.cohort=TRUE,  
+          cex.legend=3, cex.lab=3, cex.main.sub = 6)
+```
+
+## Subsample Point Estimates
+
+\textit{Original Results}
+
+```{r,chris.sub3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=6, fig.align='center', cache=TRUE,echo=TRUE}
+sol <- feols(logiptu~cad_update|c6_ibge+year,data = df,cluster = "c6_ibge")
+summary(sol)
+```
+
+```{r,chris.sub3.output,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=FALSE}
+est <- sol$coeftable[1,]
+est.out <- matrix(NA,nrow=1,ncol = 7)
+est.out[1,1] <- est[1]
+est.out[1,2] <- est[2]
+est.out[1,3] <- est[1] - 1.96*est[2]
+est.out[1,4] <- est[1] + 1.96*est[2]
+est.out[1,5] <- est.out[1,6] <- est.out[1,7] <- NA
+colnames(est.out) <- c("estimate","se","lb","ub","se.boot","lb.boot","ub.boot")
+report.est <- est.out
+```
+
+
+\textit{Goodman-Bacon Decomposition}
+
+```{r,chris.sub.bacon, warning=FALSE,message=FALSE, cache=TRUE, results='hide',fig.height=4, fig.width=6,fig.align='center'}
+df.bacon <- df[complete.cases(df[,c(y,d,f)]),]
+bacon_plot <- get_bacon(data = df.bacon,Y=y,D=d,index=f)
+ggsave(bacon_plot,filename = "graphs/bacon/chris.sub_bacon.pdf",width = 7,height = 5)
+bacon_plot
+```
+
+```{r,chris.sub.bacon1, warning=FALSE, fig.height=4, fig.width=6,fig.align='center'}
+#bacon_plot
+```
+
+```{r,chris.sub.pre.process,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE, results='hide'}
+data.use <- data.preprocess(data=df,Y=y,D=d,X=controls,
+                            index = f, cluster = f[1])
+```
+
+```{r,chris.sub.point.twfe1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est <- twfe.point.coef(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.sub.point.twfe2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.2 <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.sub.point.sa,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+sa.point.est <- sa.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.sub.point.stack,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+stack.point.est <- stack.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.sub.point.cs1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+cs.point.notyet.est <- cs.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,chris.sub.point.cs2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+cs.point.nevertreat.est <- cs.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1],control_group = 'nevertreated')
+```
+
+```{r,chris.sub.point.didm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=9, fig.align='center', cache=TRUE}
+didm.est <- get.didm.boot.results(data=data.use,Y=y,D=d,placebo = 0,
+                             X = controls,id = f[1],time = f[2])
+didm.point.est <- didm.est$point
+```
+
+
+```{r,chris.sub.point.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f)
+fect.point.est <- fect.point.est$point
+```
+
+```{r,chris.sub.point.compare,warning=FALSE,  message=FALSE, fig.height=4, fig.width=9, fig.align='center'}
+output_list <- list(report.est,twfe.point.est,twfe.point.est.2,sa.point.est,stack.point.est,cs.point.notyet.est,cs.point.nevertreat.est,didm.point.est,fect.point.est)
+name_list <- c("Reported","Replicated","TWFE","Sun&Abraham","Stacked\nDID","Callaway\nSant'anna \n(NotYet)","Callaway\nSant'anna \n(Never)","DID_M","FEct")
+g <- point_compare(output_list,name_list,xlim = c(0.5,9.5))
+```
+
+Using the subsample, all HTE-robust estimators, as well as TWFE, yield similar estimated ATT, although many estimates are statistically insignificant. 
+
+```{r,chris.sub.point.compare.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+tosave <- g[['data']]
+save(tosave,file = "./output//estimates//chris_sub.RData")
+```
+
+
+```{r,chris.sub.twfe.LDV,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.LDV <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],LDV = 1)
+```
+
+```{r,chris.sub.twfe.ULT,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.ULT <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],ULT = 1)
+```
+
+```{r,chris.sub.fect.LDV,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est.LDV <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,LDV = 1)
+fect.point.est.LDV <- fect.point.est.LDV$point
+```
+
+```{r,chris.sub.fect.ULT,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est.ULT <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,ULT = 1)
+fect.point.est.ULT <- fect.point.est.ULT$point
+```
+
+
+
+
+```{r,chris.sub.point.compare2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=9,eval=FALSE, fig.align='center'}
+output_list <- list(twfe.point.est.2,twfe.point.est.LDV,twfe.point.est.ULT,
+                    fect.point.est,fect.point.est.LDV,fect.point.est.ULT)
+name_list <- c("TWFE","TWFE+LDV","TWFE+ULT",
+               "FEct","FEct+LDV","FEct+ULT")
+g1 <- point_compare(output_list,name_list,ylim = c(-0.3,0.3),xlim = c(0.5,6.5))
+```
+
+```{r,chris.sub.point.compare.save1,warning=FALSE,  message=FALSE, fig.height=2.5,eval=FALSE, fig.width=4.5, fig.align='center'}
+tosave1 <- g1[['data']]
+save(tosave1,file = "./output//estimates//chris_sub_1.RData")
+```
+
+
+## Subsample Dynamic Treatment Effects
+
+```{r,chris.sub.dynamic.twfe,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.result <- twfe.dynamic.coef(data = data.use, Y=y,D=d,X = controls, 
+                                 index = f,cluster = f[1])
+```
+
+```{r,chris.sub.dynamic.sa,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+sa.result <- sa.dynamic.coef(data = data.use, Y=y,D=d,X = controls, 
+                             index = f,cluster = f[1])
+```
+
+```{r,chris.sub.dynamic.stack,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+stack.result <- stack.dynamic.coef(data = data.use, Y=y,D=d,X = controls, 
+                                   index = f,cluster = f[1])
+```
+
+```{r,chris.sub.dynamic.cs1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+cs.result.1 <- cs.dynamic.coef(data = data.use, Y=y,D=d,X = controls, index = f,cluster = f[1],control_group = 'notyettreated',base_period = 'universal')
+```
+
+```{r,chris.sub.dynamic.cs2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+cs.result.2 <- cs.dynamic.coef(data = data.use, Y=y,D=d,X = controls, index = f,cluster = f[1],control_group = 'nevertreated',base_period = 'universal')
+```
+
+```{r,chris.sub.dynamic.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.result <- fect.coef(data = data.use, Y=y,
+                         D=d,X = controls, index = f)
+```
+
+```{r,chris.sub.dynamic.didm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=9, fig.align='center', cache=TRUE}
+didm.est <- get.didm.results(data=data.use,Y=y,D=d,
+                             X = controls,id = f[1],time = f[2])
+didm.dynamic.est <- didm.est$dynamic
+```
+
+
+```{r,chris.sub.dynamic.pm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,results = "hide"}
+pm.result <- pm.coef(data = data.use, Y=y,D=d,X = controls, index = f,lag = 3, 
+                     lead = 3)
+```
+
+```{r,chris.sub.dynamic.balance,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.balance <- fect.balance.coef(data = data.use, Y=y,D=d,X = controls, index = f,lag = 3, lead = 3)
+```
+
+```{r,chris.sub.dynamic.plot,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe <- get_plot(twfe.result,xlim = c(-10,11),ylim = c(-0.75,0.5),main = "TWFE")
+p.sa <- get_plot(sa.result,xlim = c(-10,11),ylim = c(-0.75,0.5),main = "Sun&Abraham")
+p.stack <- get_plot(stack.result,xlim = c(-10,11),ylim = c(-0.75,0.5),main = "Stack DID")
+p.cs.1 <- get_plot(cs.result.1,xlim = c(-10,11),ylim = c(-0.75,0.5),main = "Callaway&Sant'anna \n(Not Yet Treated)")
+p.cs.2 <- get_plot(cs.result.2,xlim = c(-10,11),ylim = c(-0.75,0.5),main = "Callaway&Sant'anna \n(Never Treated)")
+p.didm <- get_plot(didm.dynamic.est,xlim = c(-10,11),ylim = c(-0.75,0.5),main = "DID_M")
+p.fect <- get_plot(fect.result$dynamic,xlim = c(-10,11),ylim = c(-0.75,0.5),main = "FEct")
+p.pm <- get_plot(pm.result$dynamic,xlim = c(-2,4),ylim = c(-0.25,0.7),main = "PanelMatch")
+p.balance <- get_plot(fect.balance$dynamic,xlim = c(-2,4),ylim = c(-0.25,0.7),main = "Fect (Balance)")
+```
+
+```{r,chris.sub.dynamic.plot2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe + p.fect
+```
+
+```{r,chris.sub.dynamic.plot3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.stack + p.sa
+```
+
+```{r,chris.sub.dynamic.plot4,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.cs.1 + p.cs.2
+```
+
+```{r,chris.sub.dynamic.plot5,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.didm + patchwork::plot_spacer()
+```
+
+
+All HTE-robust estimators as well as TWFE yield similar estimated DTEs. These estimated DTE exhibit a consistent pattern across the post-treatment periods. Initially, the estimated DTEs are positive during the first several post-treatment periods. They shrink over time and become negative in subsequent periods.
+
+
+
+
+\textbf{DTE of a Balanced Subsample}
+
+We also estimate the DTE using PanelMatch (lead $=4$ and lag $=3$ ). This method estimates treatment effects only for treated units with complete post-treatment (lead) and pre-treatment (lag) periods surrounding the treatment. Note that PanelMatch focuses on a subgroup of treated units and does not incorporate time-varying covariates into the outcome model. Therefore, its estimated treatment effect is not directly comparable to other HTE-robust estimators.
+
+```{r,chris.sub.dynamic.balance.1,warning=FALSE,  message=FALSE, fig.height=3.5,eval=FALSE, fig.width=3.5, fig.align='center'}
+output_list <- list(pm.result$point,fect.balance$point)
+name_list <- c("PanelMatch","Balanced  \nFEct")
+g.balance <- point_compare(output_list,name_list,ylim = c(-0.01,0.6),xlim = c(0.5,2.5),color_use  ='black')
+```
+
+```{r,chris.sub.point.compare.save2,warning=FALSE,  message=FALSE, fig.height=2.5,eval=FALSE, fig.width=4.5, fig.align='center'}
+tosave2 <- g.balance[['data']]
+save(tosave2,file = "./output//estimates//chris_sub_2.RData")
+```
+
+
+```{r,chris.sub.dynamic.balance.2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+p.pm
+```
+
+
+\textit{Placebo Test}
+
+Based on FEct, we conduct several diagnostic tests, including testing for (no) pre-trend and a placebo test for (no) anticipation effects. 
+
+
+```{r,chris.sub.dynamic.placebo,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+out.fect <- fect.result$out
+out.fect.placebo <- fect(data = data.use, Y = y, D = d,
+                         X = controls, index = f, placeboTest = T, placebo.period = c(-2,0), se = 1)
+```
+
+```{r,chris.sub.dynamic.placebo.compare,warning=FALSE,  message=FALSE, fig.height=3.5, fig.width=6, fig.align='center'}
+g.fect <- plot(out.fect,ylim = c(-0.25,0.4), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5) 
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = c(-0.25,0.4), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5)
+g.placebo
+```
+
+```{r,chris.sub.dynamic.placebo.compare2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+g.fect <- plot(out.fect,ylim = c(-0.25,0.4), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",stats = "none",stats.labs = "p-value",cex.text = 1.6,pre.periods = c(-6,0)) 
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = c(-0.25,0.4), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "")
+```
+
+```{r,chris.sub.dynamic.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+index <- "chris_sub"
+try(ggsave(p.treatment,filename = paste0("graphs/panelview_treatment/",index,"_pv_tr.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.outcome,filename = paste0("graphs/panelview_outcome/",index,"_pv_outcome.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.twfe,filename = paste0("graphs/twfe/",index,"_twfe.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.fect,filename = paste0("graphs/fect/",index,"_fect.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect,filename = paste0("graphs/fect_entry/",index,"_fect_entry.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect.exit,filename = paste0("graphs/fect_exit/",index,"_fect_exit.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.placebo,filename = paste0("graphs/placebo/",index,"_placebo.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.carryover,filename = paste0("graphs/carryover/",index,"_carryover.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.balance,filename = paste0("graphs/fect_balance/",index,"_fect_balance.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.pm,filename = paste0("graphs/panelmatch/",index,"_pm.png"),width = 5,height = 5),silent = T)
+
+try(ggsave(p.sa,filename = paste0("graphs/iw/",index,"_iw.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.stack,filename = paste0("graphs/stack/",index,"_stack.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.cs.1,filename = paste0("graphs/cs_notyet/",index,"_cs1.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.cs.2,filename = paste0("graphs/cs_never/",index,"_cs2.png"),width = 5,height = 5),silent = T)
+try(ggsave(bacon_plot,filename = paste0("graphs/bacon/",index,"_bacon.png"),width = 5,height = 5),silent = T)
+```
+
+```{r,chris_sub.save4,warning=FALSE,  message=FALSE, cache=TRUE}
+df <- df[complete.cases(df[,c(d,f,y,controls)]),]
+unit.mean <- aggregate(df[,d], list(df[,unit]), FUN=mean) 
+n.unit <- dim(unit.mean)[1]
+n.control <- sum(unit.mean[,2]==0)
+n.always <- sum(unit.mean[,2]==1)
+n.obs <- dim(df)[1]
+obs.always <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==1),1]),])[1]
+obs.control <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==0),1]),])[1]
+
+output4 <-  c(out.fect.placebo$est.avg[1,c(1,2)],n.unit,n.control,n.always,n.obs,obs.control,obs.always)
+names(output4) <- c("placebo.att","placebo.att.se","num.unit","unit.purecontrol","unit.always","num.obs","obs.purecontrol","obs.always")
+save(output4,file = "./output//estimates//chris_sub_4.RData")
+```
+
+
+\textit{Test Results}
+
+```{r,chris.sub.test,warning=FALSE,  fig.height=4, fig.width=8, fig.align='center',message=FALSE}
+test.out <- rbind(round((plot(out.fect, stats = c("F.p"), pre.periods = c(-6,0), return.test = TRUE))$test.out$f.p, digits = 3), 
+                  round(plot(out.fect, stats = "equiv.p", type = "equiv", pre.periods = c(-6,0),
+                       return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(plot(out.fect, stats = "equiv.p", type = "equiv", pre.periods = c(-6,0),
+                       tost.threshold = abs(out.fect$att.avg), return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(out.fect.placebo$test.out$placebo.p, digits = 3),
+                  NA)
+rownames(test.out) <- c("F test", "Equivalence test (default)","Equivalence test (threshold=ATT)", "Placebo test", "Carryover effect test")
+colnames(test.out)<-c("p-value")
+print(test.out, digits = 3)
+save(test.out,file = paste0("output/tests/",index,"_test.RData"))
+```
+
+We find little evidence for violations of the PT assumption in the subsample. However, the equivalence test fails to reject the null that the residuals in pre-treatment periods exceed the estimated ATT possibly due to limited power.
+
+
+## Sensitivity Analysis
+
+After holding out three pre-treatment periods, the estimated ATT derived from the FEct estimator is not significant, so we only assess the robustness of the estimated dynamic treatment effects using the method proposed by Rambachan and Roth (2022) under $\bar{M}=0.5$. The period-wise robust confidence intervals for the DTE, which allow for PT deviations up to 0.5 times the maximum observed deviation in the placebo periods, are depicted in pink.
+
+
+
+
+
+```{r, chris.sub.placebo.0,warning=FALSE, message=FALSE,cache=TRUE}
+out.fect.placebo <- fect(data = data.use, Y = y, D = d, 
+                         X = controls, 
+                         index = f, placeboTest = T, placebo.period = c(-2,0), se = 1)
+```
+
+```{r,chris.sub.placebo.honest,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+T.post <- max(as.numeric(rownames(out.fect.placebo$est.att)))
+index.use <- which(rownames(out.fect.placebo$est.att) %in% as.character(c(-2:T.post)))
+beta.hat.p<- out.fect.placebo$est.att[index.use,1]
+
+vcov.hat.p <- out.fect.placebo$att.vcov[index.use,index.use]
+count <- out.fect.placebo$count[which(rownames(out.fect.placebo$est.att) %in% as.character(c(1:T.post)))]
+
+honest.result.p <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                             sigma = vcov.hat.p,
+                                                             numPrePeriods = 3,
+                                                             numPostPeriods = T.post,
+                                                             l_vec = count/sum(count),
+                                                             Mbarvec = seq(0,0.1,by=0.05)) 
+
+originalResults.p <- constructOriginalCS(betahat = beta.hat.p,
+                                       sigma = vcov.hat.p,
+                                       numPrePeriods = 3,
+                                       numPostPeriods = T.post,
+                                       l_vec = count/sum(count))
+
+```
+
+
+```{r,chris.sub.placebo.honest.save, warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+p.honest <- HonestDiDFEct::createSensitivityPlot_relativeMagnitudes(honest.result.p, originalResults.p)
+p.honest
+
+try(ggsave(p.honest,filename = paste0("graphs/honest_fect_placebo/",index,"_honest.png"),width = 5,height = 3),silent = T)
+```
+
+
+
+```{r,chris.sub.placebo.honest.gap,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+T.post <- max(as.numeric(rownames(out.fect.placebo$est.att)))
+index.use <- which(rownames(out.fect.placebo$est.att) %in% as.character(c(-2:T.post)))
+beta.hat.p<- out.fect.placebo$est.att[index.use,1]
+vcov.hat.p <- out.fect.placebo$att.vcov[index.use,index.use]
+
+count <- out.fect.placebo$count[which(rownames(out.fect.placebo$est.att) %in% as.character(c(1:T.post)))]
+dte_base <- rep(0,T.post)
+dte_output <- cbind.data.frame(lb = c(), 
+                               ub = c(), 
+                               method = c(), 
+                               Delta = c(), 
+                               Mbar = c(),
+                               post = c())
+
+for(t.post in c(1:T.post)){
+  dte_l <- dte_base
+  dte_l[t.post] <- 1
+  honest.dte <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                            sigma = vcov.hat.p,
+                                                            numPrePeriods = 3,
+                                                            numPostPeriods = T.post,
+                                                            l_vec = dte_l,
+                                                            Mbarvec = c(0,0.25,0.5))
+  
+  honest.dte <- as.data.frame(honest.dte)
+  honest.dte$post <- t.post
+  
+  dte_output <- rbind(dte_output,honest.dte)
+}
+
+```
+
+```{r,chris.sub.honest.att1.p,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+honest.result.att1.p <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                                  sigma = vcov.hat.p,
+                                                                  numPrePeriods = 3,
+                                                                  numPostPeriods = T.post,
+                                                                  l_vec = count/sum(count),
+                                                                  Mbarvec =  c(0,0.25,0.5,1)) 
+out.save.att1.p <- c(honest.result.att1.p$lb,honest.result.att1.p$ub)
+
+save(out.save.att1.p,file = paste0("output/honests/",index,"_honest_p.RData"))
+```
+
+
+
+```{r,chris.sub.placebo.honest.gap.p, warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+fect.output.p <- as.data.frame(out.fect.placebo$est.att)
+fect.output.p$Time <- as.numeric(rownames(fect.output.p))
+
+p.placebo.honest <- esplot(fect.output.p,Period = 'Time',Estimate = 'ATT', main = "",
+                        SE = 'S.E.',CI.lower = "CI.lower", ylab = "Coefficients and 95% CI",
+                        CI.upper = 'CI.upper',xlim = c(-6,7),ylim = c(-0.5,1),Count = 'count',show.count = TRUE)
+dte_output <- as.data.frame(dte_output)
+
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=post+0.2,ymin=lb,ymax=ub),data = dte_output[which(dte_output$Mbar==0.5),],color = 'maroon1',linewidth = 0.8)
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=post+0.2,ymin=lb,ymax=ub),data = dte_output[which(dte_output$Mbar==0),],color = '#228B22',linewidth =0.8)
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=Time,ymin=CI.lower,ymax=CI.upper),data = fect.output.p[which(fect.output.p$Time%in%c(-2:0)),],color = 'blue',linewidth = 0.8)
+
+p.placebo.honest
+
+try(ggsave(p.placebo.honest,filename = paste0("graphs/honest_fect_placebo_gap/",index,"_honest_placebo.png"),width = 5,height = 5),silent = T)
+```
+
+
+
+## Summary of findings
+
+We find strong evidence for the violation of the PT in the full sample, mainly caused by the pure-control group. As a result, different estimators drastically disagree with each other. In the subsample, however, we find little evidence for violations of the PT and all estimators yield qualitatively similar results (though some of which are underpowered). The estimated ATT in both samples are not statistically significant.

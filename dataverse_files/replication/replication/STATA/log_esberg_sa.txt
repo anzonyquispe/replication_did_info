@@ -1,0 +1,279 @@
+-----------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/log_esberg_sa.txt
+  log type:  text
+ opened on:  10 Feb 2026, 18:55:09
+
+. do "C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/08_esberg_sa.do"
+
+. /* Test: Solo Sun & Abraham para Esberg (datos mensuales, capado ±12) */
+. 
+. clear all
+
+. set more off
+
+. cap set maxvar 32000
+
+. 
+. global path "C:/Users/Usuario/Downloads/dataverse_files/replication/replication"
+
+. cd "$path"
+C:\Users\Usuario\Downloads\dataverse_files\replication\replication
+
+. 
+. use "STATA/data_esberg.dta", clear
+
+. 
+. * Preparar unit_num y time_num
+. cap confirm string variable actorid
+
+. if _rc == 0 {
+.     encode actorid, gen(unit_num)
+.     drop actorid
+. }
+
+. else {
+.     gen unit_num = actorid
+. }
+
+. 
+. cap confirm string variable months
+
+. if _rc == 0 {
+.     encode months, gen(time_num)
+.     drop months
+. }
+
+. else {
+.     gen time_num = months
+. }
+
+. 
+. local Y "perc_foreign_policy"
+
+. local D "tweeted_exile"
+
+. local controls "log_tweets"
+
+. 
+. * Preprocesamiento
+. bysort unit_num: egen treat_mean = mean(`D')
+
+. drop if treat_mean == 1
+(596 observations deleted)
+
+. drop treat_mean
+
+. 
+. gen _ts = time_num if `D' == 1
+(19,737 missing values generated)
+
+. bysort unit_num: egen FirstTreat = min(_ts)
+(15,947 missing values generated)
+
+. replace FirstTreat = 0 if missing(FirstTreat)
+(15,947 real changes made)
+
+. drop _ts
+
+. 
+. gen rel_time = time_num - FirstTreat if FirstTreat > 0
+(15,947 missing values generated)
+
+. gen treat = (FirstTreat > 0)
+
+. 
+. di "=== Obs: " _N " ==="
+=== Obs: 21895 ===
+
+. di "=== Comenzando Sun & Abraham (±12) ==="
+=== Comenzando Sun & Abraham (±12) ===
+
+. 
+. * SUN & ABRAHAM
+. gen never_treat = (FirstTreat == 0)
+
+. 
+. summ rel_time if treat == 1
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+    rel_time |      5,948    -13.0501    30.07507        -82         75
+
+. local tmin = max(r(min), -12)
+
+. local tmax = min(r(max), 12)
+
+. di "Rango rel_time capado: `tmin' a `tmax'"
+Rango rel_time capado: -12 a 12
+
+. 
+. local relvars ""
+
+. forvalues k = `tmin'/`tmax' {
+  2.     if `k' != -1 {
+  3.         gen _rt`=`k'+100' = (rel_time == `k')
+  4.         replace _rt`=`k'+100' = 0 if missing(_rt`=`k'+100')
+  5.         local relvars "`relvars' _rt`=`k'+100'"
+  6.     }
+  7. }
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+(0 real changes made)
+
+. 
+. local postvars ""
+
+. forvalues k = 0/`tmax' {
+  2.     local postvars "`postvars' _rt`=`k'+100'"
+  3. }
+
+. 
+. eventstudyinteract `Y' `relvars' `controls', ///
+>     cohort(FirstTreat) control_cohort(never_treat) ///
+>     absorb(unit_num time_num) vce(cluster unit_num)
+(obs=5,948)
+
+IW estimates for dynamic effects                        Number of obs = 21,886
+Absorbing 2 HDFE groups                                 F(862, 334)   =      .
+                                                        Prob > F      =      .
+                                                        R-squared     = 0.2960
+                                                        Adj R-squared = 0.2521
+                                                        Root MSE      = 3.7845
+                             (Std. err. adjusted for 335 clusters in unit_num)
+------------------------------------------------------------------------------
+             |               Robust
+perc_forei~y | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       _rt88 |  -.2170374   .2202777    -0.99   0.325    -.6503439    .2162691
+       _rt89 |  -.0427013   .2923703    -0.15   0.884    -.6178205     .532418
+       _rt90 |  -.2821615   .2102141    -1.34   0.180    -.6956719    .1313489
+       _rt91 |  -.1277977   .2672975    -0.48   0.633    -.6535963     .398001
+       _rt92 |  -.3483329   .2905039    -1.20   0.231    -.9197808     .223115
+       _rt93 |  -.0941224   .2554845    -0.37   0.713     -.596684    .4084391
+       _rt94 |  -.1112258   .2728352    -0.41   0.684    -.6479178    .4254661
+       _rt95 |  -.0807815   .2004659    -0.40   0.687    -.4751163    .3135533
+       _rt96 |   -.089649   .3242314    -0.28   0.782     -.727442     .548144
+       _rt97 |  -.0307623   .2885173    -0.11   0.915    -.5983024    .5367779
+       _rt98 |  -.0472312   .2148064    -0.22   0.826    -.4697752    .3753128
+      _rt100 |  -.0356242   .2896917    -0.12   0.902    -.6054745     .534226
+      _rt101 |   .0204566   .3771036     0.05   0.957    -.7213408    .7622541
+      _rt102 |   .0361317   .3690556     0.10   0.922    -.6898346     .762098
+      _rt103 |   .0727552   .3226427     0.23   0.822    -.5619126     .707423
+      _rt104 |   .3798694   .3744739     1.01   0.311    -.3567553    1.116494
+      _rt105 |   .3003266   .4443329     0.68   0.500    -.5737171     1.17437
+      _rt106 |   .3216548   .3416357     0.94   0.347     -.350374    .9936837
+      _rt107 |   .2413501   .3598943     0.67   0.503    -.4665951    .9492952
+      _rt108 |   .1592826   .4526681     0.35   0.725    -.7311573    1.049722
+      _rt109 |   .2086667   .3756757     0.56   0.579     -.530322    .9476554
+      _rt110 |   .4741192   .6273423     0.76   0.450    -.7599209    1.708159
+      _rt111 |   .0256627   .3717076     0.07   0.945    -.7055203    .7568456
+      _rt112 |   .1519165   .3954095     0.38   0.701    -.6258905    .9297234
+  log_tweets |  -.0167268   .0237879    -0.70   0.482    -.0635197    .0300661
+------------------------------------------------------------------------------
+
+. 
+. * ATT agregado ponderado
+. local n_post = `tmax' + 1
+
+. matrix _sa_wts = J(`n_post', 2, 0)
+
+. local _row = 1
+
+. forvalues k = 0/`tmax' {
+  2.     qui count if rel_time == `k'
+  3.     matrix _sa_wts[`_row', 1] = `k' + 100
+  4.     matrix _sa_wts[`_row', 2] = r(N)
+  5.     local _row = `_row' + 1
+  6. }
+
+. 
+. mata:
+------------------------------------------------- mata (type end to exit) ---------------------------------------------------------
+:     b = st_matrix("e(b_iw)")
+
+:     V = st_matrix("e(V_iw)")
+
+:     names = st_matrixcolstripe("e(b_iw)")
+
+:     wts = st_matrix("_sa_wts")
+
+: 
+:     w = J(1, cols(b), 0)
+
+:     total_n = 0
+
+:     for (j = 1; j <= rows(wts); j++) total_n = total_n + wts[j,2]
+
+: 
+:     for (i = 1; i <= cols(b); i++) {
+>         nm = strtrim(names[i, 2])
+>         if (substr(nm, 1, 3) == "_rt") {
+>             num = strtoreal(substr(nm, 4, .))
+>             if (num >= 100 & num < .) {
+>                 for (j = 1; j <= rows(wts); j++) {
+>                     if (wts[j,1] == num) {
+>                         w[i] = wts[j,2] / total_n
+>                         break
+>                     }
+>                 }
+>             }
+>         }
+>     }
+
+: 
+:     att = w * b'
+
+:     se_att = sqrt(w * V * w')
+
+: 
+:     st_numscalar("sa_est", att)
+
+:     st_numscalar("sa_se", se_att)
+
+: end
+-----------------------------------------------------------------------------------------------------------------------------------
+
+. matrix drop _sa_wts
+
+. 
+. di ""
+
+
+. di "=== SUN & ABRAHAM (±12) ==="
+=== SUN & ABRAHAM (±12) ===
+
+. di "ATT: " sa_est
+ATT: .1783373
+
+. di "SE:  " sa_se
+SE:  .11618046
+
+. di "(R ref:    2.220536  SE: 0.459717)"
+(R ref:    2.220536  SE: 0.459717)
+
+. 
+end of do-file
+
+. cap log close _all

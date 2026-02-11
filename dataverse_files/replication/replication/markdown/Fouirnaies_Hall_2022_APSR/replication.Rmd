@@ -1,0 +1,433 @@
+---
+title: "Fouirnaies and Hall (2022)"
+output:
+  pdf_document: 
+    latex_engine: xelatex
+  html_document:
+    df_print: paged
+toc: yes
+bibliography: ref_replication_papers.bib
+link-citations: yes
+---
+
+\newcommand{\red}[1]{\textcolor{red}{#1}}
+\newcommand{\blue}[1]{\textcolor{blue}{#1}}
+
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+knitr::opts_knit$set(root.dir = dirname(dirname(getwd())))
+```
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+set.seed(1346)
+source("code/supp_functions.R")
+source("code/supp_bacon.R")
+```
+
+```{r include = FALSE}
+knitr::opts_chunk$set(echo=FALSE)
+```
+
+## A First Look at Data
+
+The paper investigates the effects of term limits on the perfomance of legislators, using US legislator-year level panel data between 1990 and 2014. One of the main findings of this paper is that ``a noticeable on-average decrease in productivity for legislators when they can no longer seek reelection" (p669, Table 2).
+
+\textbf{Model.} We focus on \textbf{Model 1 of Table 2} in the paper. The authors use a unit (legislator) and Chamber $\times$ Term fixed effects model and report robust standard errors clustered at the unit level. 
+
+```{=latex}
+\begin{table}[!ht]
+    \centering
+    \caption{Replication Summary}
+    \begin{tabular}{ll}
+    \hline\hline
+        Unit of analysis & Legislator $\times$ year \\ 
+        Treatment & Term limit \\ 
+        Outcome & Productivity \\ 
+        Treatment type & General \\ 
+        Outcome type & Continous \\ 
+        Fixed Effects & Unit+Higher-level Unit*Time \\ \hline
+    \end{tabular}
+\end{table}
+```
+
+
+\textbf{Plotting treatment status.} First, we plot the treatment status in the data. In the figure below, each column represents a time period (a year) and each row represents a unit (a legislator). There are treatment reversals and a large amount of missingness.
+
+
+```{r, Fouirnaies1, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+df <- readRDS("rawdata//Fouirnaies_Hall_2022_APSR.rds")
+y <- "pc1"
+d <- "termlimited"
+unit <- "CandId"
+time <- "year"
+f <- c("CandId", "year")
+clust <- "CandId" 
+controls <- c()
+
+#View the outcome
+p.treatment <- panelview(Y=y, D=d, X=controls, index = c("CandId", "year"), data = df, xlab = "Time Period", ylab = "Unit", display.all = TRUE,gridOff = TRUE, by.timing = TRUE, cex.legend=5, cex.axis= 5, cex.main = 10, cex.lab = 5, axis.adjust = TRUE)
+
+df[[unit]] <- as.numeric(as.factor(df[[unit]]))
+df[[time]] <- as.numeric(as.factor(df[[time]]))
+```
+
+\textbf{Plotting the outcome variable.} We plot the trajectory of the outcome variable for each candidate-industry pair. The observations under treated status are marked in blue.
+
+```{r,Fouirnaies2,warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+#View the outcome
+p.outcome <- panelview(Y = y, D = d, X = controls, index = c("CandId", "year"), data = df, color = c( "navy", "gray60"), type="outcome", main="", xlab = "Time Period", display.all = TRUE,
+    ylab="Productivity", 
+    cex.legend=3, cex.lab=3, cex.main.sub = 6)
+
+
+```
+
+## Point Estimates
+
+We first present the regression result following the authors' original specification. We then drop the always-treated units and apply two estimators: TWFE (using legislator and Chamber $\times$ Term fixed effects) and imputation method (FEct). The point estimates and their 95\% CIs are shown in the figure below. Throughout the analysis, we use blue and black bars to represent confidence intervals (CIs) based on cluster-robust SEs and cluster-bootstrapped CIs, respectively.
+
+\textit{Original Finding}
+
+```{r,Fouirnaies3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=TRUE}
+sol <- feols(pc1~termlimited|CandId+chamber_term,
+             data = df,cluster = "CandId")
+summary(sol)
+```
+
+```{r,Fouirnaies3a,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=FALSE}
+est <- sol$coeftable[1,]
+est.out <- matrix(NA,nrow=1,ncol = 7)
+est.out[1,1] <- est[1]
+est.out[1,2] <- est[2]
+est.out[1,3] <- est[1] - 1.96*est[2]
+est.out[1,4] <- est[1] + 1.96*est[2]
+est.out[1,5] <- est.out[1,6] <- est.out[1,7] <- NA
+colnames(est.out) <- c("estimate","se","lb","ub","se.boot","lb.boot","ub.boot")
+report.est <- est.out
+```
+
+
+```{r,Fouirnaies.pre.process,warning=FALSE,  message=FALSE, fig.height=4, fig.width=5, fig.align='center', cache=TRUE, results='hide'}
+data.use<-data.preprocess(data = df, Y = y, D = d, X = controls, 
+                          index = f, cluster = f[1])
+```
+
+```{r,Fouirnaies.point.twfe1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est <- twfe.point.coef(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1],FE_plus = 'chamber_term')
+```
+
+```{r,Fouirnaies.point.twfe2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.2 <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1],FE_plus = 'chamber_term')
+```
+
+```{r,Fouirnaies.point.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est <- fect.coef(data=data.use, Y=y, D=d,X=controls,index = f,FE_plus = 'chamber_term',parallel = FALSE)
+fect.point.est <- fect.point.est$point
+```
+
+```{r,Fouirnaies.dynamic.pm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,results = "hide"}
+#pm.result <- pm.coef(data = data.use, Y=y,D=d,X = controls, index = f,lag = 1, lead = 0)
+```
+
+
+```{r,Fouirnaies.point.compare,warning=FALSE,  message=FALSE, fig.height=3, fig.width=6, fig.align='center'}
+output_list <- list(report.est, twfe.point.est,twfe.point.est.2,fect.point.est)
+name_list <- c("Reported","Replicated","TWFE","FEct")
+g <- point_compare(output_list,name_list,ylim = c(-0.8,0.2), xlim = c(0.5,4.5))
+```
+
+```{r,Fouirnaies.point.compare.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+tosave <- g[['data']]
+save(tosave,file = "./output//estimates//Fouirnaies2022.RData")
+```
+
+
+```{r,Fouirnaies.twfe.LDV,warning=FALSE,  message=FALSE, cache=TRUE}
+twfe.point.est.LDV <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],LDV = 1,FE_plus = 'chamber_term')
+```
+
+```{r,Fouirnaies.twfe.ULT,warning=FALSE,  message=FALSE, cache=TRUE}
+twfe.point.est.ULT <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],ULT = 1,FE_plus = 'chamber_term')
+```
+
+```{r,Fouirnaies.fect.ULT,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est.ULT <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,ULT = 1,parallel = FALSE,FE_plus = 'chamber_term')
+fect.point.est.ULT <- fect.point.est.ULT$point
+```
+
+```{r,Fouirnaies.fect.LDV,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est.LDV <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,LDV = 1,parallel = FALSE,FE_plus = 'chamber_term')
+fect.point.est.LDV <- fect.point.est.LDV$point
+```
+
+
+
+
+```{r,Fouirnaies.point.compare2,warning=FALSE,  message=FALSE, fig.height=3, fig.width=6, fig.align='center',eval=FALSE}
+output_list <- list(twfe.point.est.2, twfe.point.est.ULT,twfe.point.est.LDV,
+                    fect.point.est,fect.point.est.ULT,fect.point.est.LDV)
+name_list <- c("TWFE","TWFE+ULT","TWFE+LDV","FEct","FEct+ULT","FEct+LDV")
+g1 <- point_compare(output_list,name_list,ylim = c(-0.8,0.2), xlim = c(0.5,6.5))
+```
+
+```{r,Fouirnaies.point.compare.save2,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center',eval=FALSE}
+tosave1 <- g1[['data']]
+save(tosave1,file = "./output//estimates//Fouirnaies2022_1.RData")
+```
+
+The TWFE and FEct estimator are consistent with each other. The estimated ATT are statistically significant when cluster-robust SEs or cluster-bootstrap SEs are being used. 
+
+
+## Dynamic Treatment Effects
+
+We then move onto estimating dynamic treatment effects (DTEs) and obtaining the following DTE/event-study plots. We use two estimators, TWFE and FEct. 
+
+```{r,Fouirnaies.dynamic.twfe,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.result <- twfe.dynamic.coef(data = data.use, Y=y,D=d,X = controls, 
+                                 index = f,cluster = f[1],FE_plus = 'chamber_term')
+```
+
+
+```{r,Fouirnaies.dynamic.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.result <- fect.coef(data = data.use, Y=y,D=d,
+                         X = controls, index = f,FE_plus = 'chamber_term',parallel = FALSE)
+```
+
+
+```{r,Fouirnaies.dynamic.balance,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+#fect.balance <- fect.balance.coef(data = data.use, Y=y,D=d,X = controls, index = f,lag = 4, lead = 3)
+```
+
+```{r,Fouirnaies.dynamic.plot,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe <- get_plot(twfe.result,xlim = c(-4,2),ylim = c(-1,1),main = "TWFE")
+p.fect <- get_plot(fect.result$dynamic,xlim = c(-4,2),ylim = c(-1,1),main = "FEct")
+#p.pm <- get_plot(pm.result$dynamic,xlim = c(-5,4),ylim = c(-130,120),main = "PanelMatch")
+#p.balance <- get_plot(fect.balance$dynamic,xlim = c(-5,4),ylim = c(-130,120),main = "FEct (Balanced Subsample)")
+```
+
+```{r,Fouirnaies.dynamic.fig1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe
+p.fect
+```
+
+TWFE and FEct estimates are broadly consistent with each other. The estimated DTEs are negative in the first post-treatment period and positive in the second post-treatment period. The estimated DTEs using TWFE exhibits some pre-trend. For FEct, the pre-trend appears to be weaker.
+
+```{r,Fouirnaies.dynamic.fig2,warning=FALSE,  message=FALSE, fig.height=3, fig.width=7, fig.align='center'}
+#p.pm + p.balance
+```
+
+
+## Diagnostic Tests
+
+Based on FEct, we conduct several diagnostic tests, including testing for (no) pre-trend, a placebo test for (no) anticipation effects, and a test for (no) carryover effects. 
+
+```{r,Fouirnaies.dynamic.placebo,warning=FALSE,  message=FALSE, cache=TRUE}
+out.fect <- fect.result$out
+out.fect.placebo <- fect(data = data.use, Y = y, D = d, 
+                         X = controls, index = f, placeboTest = T, placebo.period = c(-1,0), se = 1,
+                         method = 'cfe', parallel = FALSE,sfe = 'chamber_term')
+```
+
+```{r,Fouirnaies.dynamic.carryover,warning=FALSE,  message=FALSE, cache=TRUE}
+out.fect.carryover <- fect(data = data.use, Y = y, D = d, X = controls, index = f, carryoverTest = T, carryover.period = c(1,2), se = 1,
+                           method = 'cfe', parallel = FALSE,sfe = 'chamber_term')
+```
+
+```{r,Fouirnaies2022.dynamic.carryover.all,warning=FALSE,  message=FALSE, cache=TRUE}
+out.fect.carryover.all <- fect(data = data.use, Y = y, D = d, X = controls, index = f, carryoverTest = T, carryover.period = c(1,999), se = 1,
+                           method = 'cfe', parallel = FALSE,sfe = 'chamber_term')
+out.carryover.all <- out.fect.carryover.all$est.avg
+save(out.carryover.all,file = "./output//estimates//Fouirnaies2022_carryoverall.RData")
+```
+
+
+
+```{r,Fouirnaies.dynamic.carryover.compare,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+g.fect <- plot(out.fect,stats = "none",ylim = c(-0.8,1.5), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5,proportion = 0,xlim = c(-4,2))
+g.fect.exit <- plot(out.fect,stats = "none",ylim = c(-1.5,0.5), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.8, cex.axis = 0.5,type = 'exit',proportion = 0.1)
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = c(-0.8,1.5), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5,proportion = 0,xlim = c(-4,2))
+g.carryover <- plot(out.fect.carryover,stats = "none",ylim = c(-1.5,0.5), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.8, cex.axis = 0.5,proportion = 0.1)
+g.placebo
+g.carryover
+```
+
+```{r,Fouirnaies.dynamic.carryover.compare2,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+g.fect <- plot(out.fect,ylim = c(-1,1.5), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",proportion = 0.1,xlim = c(-4,2),stats = "none",stats.labs = "p-value",cex.text = 1.6,pre.periods = c(-4,0))
+g.fect.exit <- plot(out.fect,stats = "none",ylim = c(-1.5,0.5), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",type = 'exit',proportion = 0.1)
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = c(-0.8,1.5), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",proportion = 0,xlim = c(-4,2))
+g.carryover <- plot(out.fect.carryover,stats = "none",ylim = c(-1.5,0.5), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",proportion = 0.1)
+```
+
+
+```{r,Fouirnaies.dynamic.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+index <- "Fouirnaies2022"
+size <- 5
+try(ggsave(p.treatment,filename = paste0("graphs/panelview_treatment/",index,"_pv_tr.png"),width = size,height = size),silent = T)
+try(ggsave(p.outcome,filename = paste0("graphs/panelview_outcome/",index,"_pv_outcome.png"),width = size,height = size),silent = T)
+try(ggsave(p.twfe,filename = paste0("graphs/twfe/",index,"_twfe.png"),width = size,height = size),silent = T)
+try(ggsave(p.fect,filename = paste0("graphs/fect/",index,"_fect.png"),width = size,height = size),silent = T)
+try(ggsave(g.fect,filename = paste0("graphs/fect_entry/",index,"_fect_entry.png"),width = size,height = size),silent = T)
+try(ggsave(g.fect.exit,filename = paste0("graphs/fect_exit/",index,"_fect_exit.png"),width = size,height = size),silent = T)
+try(ggsave(g.placebo,filename = paste0("graphs/placebo/",index,"_placebo.png"),width = size,height = size),silent = T)
+try(ggsave(g.carryover,filename = paste0("graphs/carryover/",index,"_carryover.png"),width = size,height = size),silent = T)
+try(ggsave(p.balance,filename = paste0("graphs/fect_balance/",index,"_fect_balance.png"),width = size,height = size),silent = T)
+try(ggsave(p.pm,filename = paste0("graphs/panelmatch/",index,"_pm.png"),width = size,height = size),silent = T)
+
+try(ggsave(p.sa,filename = paste0("graphs/iw/",index,"_iw.png"),width = size,height = size),silent = T)
+try(ggsave(p.stack,filename = paste0("graphs/stack/",index,"_stack.png"),width = size,height = size),silent = T)
+try(ggsave(p.cs.1,filename = paste0("graphs/cs_notyet/",index,"_cs1.png"),width = size,height = size),silent = T)
+try(ggsave(p.cs.2,filename = paste0("graphs/cs_never/",index,"_cs2.png"),width = size,height = size),silent = T)
+try(ggsave(bacon_plot,filename = paste0("graphs/bacon/",index,"_bacon.png"),width = size,height = size),silent = T)
+```
+
+```{r,Fouirnaies2022.save4,warning=FALSE,  message=FALSE, cache=TRUE}
+df <- df[complete.cases(df[,c(d,f,y,controls)]),]
+unit.mean <- aggregate(df[,d], list(df[,unit]), FUN=mean) 
+n.unit <- dim(unit.mean)[1]
+n.control <- sum(unit.mean[,2]==0)
+n.always <- sum(unit.mean[,2]==1)
+n.obs <- dim(df)[1]
+obs.always <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==1),1]),])[1]
+obs.control <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==0),1]),])[1]
+
+output4 <-  c(out.fect.carryover$est.avg[1,c(1,2)],out.fect.placebo$est.avg[1,c(1,2)],n.unit,n.control,n.always,n.obs,obs.control,obs.always)
+names(output4) <- c("carryover.att","carryover.att.se","placebo.att","placebo.att.se","num.unit","unit.purecontrol","unit.always","num.obs","obs.purecontrol","obs.always")
+save(output4,file = "./output//estimates//Fouirnaies2022_4.RData")
+```
+
+
+
+\textbf{Test Statistics}
+
+```{r,Fouirnaies.test,warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+test.out <- rbind(round((plot(out.fect, stats = c("F.p"),proportion = 0.1, pre.periods = c(-4,0), return.test = TRUE))$test.out$f.p, digits = 3), 
+                  round(plot(out.fect, stats = "equiv.p",proportion = 0.1, type = "equiv", pre.periods = c(-4,0),
+                       return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(plot(out.fect, stats = "equiv.p",proportion = 0.1, type = "equiv", pre.periods = c(-4,0),
+                       tost.threshold = abs(out.fect$att.avg), return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(out.fect.placebo$test.out$placebo.p, digits = 3),
+                  round(out.fect.carryover$test.out$carryover.p, digits = 3))
+rownames(test.out) <- c("F test", "Equivalence test (default)","Equivalence test (threshold=ATT)", "Placebo test", "Carryover effect test")
+colnames(test.out)<-c("p-value")
+print(test.out, digits = 3)
+save(test.out,file = paste0("output/tests/",index,"_test.RData"))
+```
+
+The $F$-test and the placebo test indicate violations of the parallel trend (PT) assumption and no-anticipation effect assumption. However, the equivalence test can reject the null that the residuals in pre-treatment periods exceed the estimated ATT, suggesting the violations may be inconsequential. We find little evidence of violation of the no-carryover-effect assumption.
+
+
+## Sensitivity Analysis
+
+
+After holding out two pre-treatment periods, the estimated ATT derived from the FEct estimator is significant. We further assess the robustness of the estimated dynamic treatment effects using the method proposed by Rambachan and Roth (2022) under $\bar{M}=0$ and $\bar{M}=0.5$. The period-wise robust confidence sets for the DTE are depicted in green and pink, respectively. The breakdown threshold is $\tilde{M} = 2.75$.
+
+
+
+
+```{r,Fouirnaies2022.placebo.honest,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+T.post <- 2
+index.use <- which(rownames(out.fect.placebo$est.att) %in% as.character(c(-1:T.post)))
+beta.hat.p<- out.fect.placebo$est.att[index.use,1]
+vcov.hat.p <- out.fect.placebo$att.vcov[index.use,index.use]
+count <- out.fect.placebo$count[which(rownames(out.fect.placebo$est.att) %in% as.character(c(1:T.post)))]
+
+honest.result.p <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                             sigma = vcov.hat.p,
+                                                             numPrePeriods = 2,
+                                                             numPostPeriods = T.post,
+                                                             l_vec = count/sum(count),
+                                                             Mbarvec = seq(0,4,by=0.5)) 
+
+originalResults.p <- constructOriginalCS(betahat = beta.hat.p,
+                                       sigma = vcov.hat.p,
+                                       numPrePeriods = 2,
+                                       numPostPeriods = T.post,
+                                       l_vec = count/sum(count))
+
+```
+
+```{r,Fouirnaies2022.placebo.honest.att1,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+honest.result.att1.p <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                                  sigma = vcov.hat.p,
+                                                                  numPrePeriods = 2,
+                                                                  numPostPeriods = T.post,
+                                                                  l_vec = count/sum(count),
+                                                                  Mbarvec = c(0,0.25,0.5,1)) 
+
+out.save.att1.p <- c(honest.result.att1.p$lb,honest.result.att1.p$ub)
+
+save(out.save.att1.p,file = paste0("output/honests/",index,"_honest_p.RData"))
+
+
+```
+
+
+
+```{r,Fouirnaies2022.placebo.honest.save, warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+p.honest <-HonestDiDFEct:: createSensitivityPlot_relativeMagnitudes(honest.result.p, originalResults.p)
+p.honest
+
+try(ggsave(p.honest,filename = paste0("graphs/honest_fect_placebo/",index,"_honest.png"),width = 5,height = 3),silent = T)
+```
+
+
+```{r,Fouirnaies2022.placebo.honest.gap,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+dte_base <- rep(0,T.post)
+dte_output <- cbind.data.frame(lb = c(), 
+                               ub = c(), 
+                               method = c(), 
+                               Delta = c(), 
+                               Mbar = c(),
+                               post = c())
+
+for(t.post in c(1:T.post)){
+  dte_l <- dte_base
+  dte_l[t.post] <- 1
+  honest.dte <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                            sigma = vcov.hat.p,
+                                                            numPrePeriods = 2,
+                                                            numPostPeriods = T.post,
+                                                            l_vec = dte_l,
+                                                            Mbarvec = c(0,0.25,0.5))
+  
+  honest.dte <- as.data.frame(honest.dte)
+  
+  honest.dte$post <- t.post
+  
+  dte_output <- rbind(dte_output,honest.dte)
+}
+
+```
+
+```{r,Fouirnaies2022.placebo.honest.gap.p, warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+fect.output.p <- as.data.frame(out.fect.placebo$est.att)
+fect.output.p$Time <- as.numeric(rownames(fect.output.p))
+p.placebo.honest <- esplot(fect.output.p,Period = 'Time',Estimate = 'ATT', main = "",
+                        SE = 'S.E.',CI.lower = "CI.lower", ylab = "Coefficients and 95% CI",
+                        CI.upper = 'CI.upper',xlim = c(-4,2),ylim = c(-1.5,2),Count = 'count',show.count = TRUE)
+dte_output <- as.data.frame(dte_output)
+
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=post+0.15,ymin=lb,ymax=ub),data = dte_output[which(dte_output$Mbar==0.5),],color = 'maroon1',linewidth = 0.8)
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=post+0.15,ymin=lb,ymax=ub),data = dte_output[which(dte_output$Mbar==0),],color = '#228B22',linewidth =0.8)
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=Time,ymin=CI.lower,ymax=CI.upper),data = fect.output.p[which(fect.output.p$Time%in%c(-1:0)),],color = 'blue',linewidth = 0.8)
+p.placebo.honest
+
+try(ggsave(p.placebo.honest,filename = paste0("graphs/honest_fect_placebo_gap/",index,"_honest_placebo.png"),width = 5,height = 5),silent = T)
+```
+
+
+
+
+## Summary
+
+Overall, the main result of the chosen model appears to be robust to the imputation estimator. We find some evidence for violations of the PTA, though they seem inconsequential for credible inference of the average effect, with the breakdown threshold $M = 2.75$. 
+
+
+\newpage
+
+
+
+
+

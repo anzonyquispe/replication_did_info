@@ -1,0 +1,6 @@
+\contentsline {subsection}{A First Look at Data}{1}{section*.2}%
+\contentsline {subsection}{Point Estimates}{2}{section*.3}%
+\contentsline {subsection}{Dynamic Treatment Effects}{3}{section*.4}%
+\contentsline {subsection}{Diagnostic Tests}{6}{section*.5}%
+\contentsline {subsection}{Sensitivity Analysis}{7}{section*.6}%
+\contentsline {subsection}{Summary}{8}{section*.7}%

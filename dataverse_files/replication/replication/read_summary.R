@@ -1,0 +1,33 @@
+load("C:/Users/Usuario/Downloads/dataverse_files/replication/replication/output/summary.RData")
+b <- d[d$Paper_Index == "bischof", ]
+
+cat("=== Bischof: Estimaciones oficiales del summary.RData ===\n\n")
+cat("reported:  ", b$reported, "  SE:", b$reported_se, "\n")
+cat("twfe:      ", b$twfe, "  SE:", b$twfe_se, "  boot_SE:", b$twfe_boot_se, "\n")
+cat("iw (S&A):  ", b$iw, "  SE:", b$iw_se, "  boot_SE:", b$iw_boot_se, "\n")
+cat("stack:     ", b$stack, "  SE:", b$stack_se, "  boot_SE:", b$stack_boot_se, "\n")
+cat("cs_notyet: ", b$cs_notyet, "  SE:", b$cs_notyet_se, "  boot_SE:", b$cs_notyet_boot_se, "\n")
+cat("cs_never:  ", b$cs_never, "  SE:", b$cs_never_se, "  boot_SE:", b$cs_never_boot_se, "\n")
+cat("didm:      ", b$didm, "  SE:", b$didm_se, "  boot_SE:", b$didm_boot_se, "\n")
+cat("fect:      ", b$fect, "  boot_SE:", b$fect_boot_se, "\n")
+
+cat("\n=== Z-scores (coef / boot_SE) ===\n")
+cat("z.reported:  ", b$z.reported, "\n")
+cat("z.twfe:      ", b$z.twfe, "\n")
+cat("z.iw:        ", b$z.iw, "\n")
+cat("z.stack:     ", b$z.stack, "\n")
+cat("z.cs_notyet: ", b$z.cs_notyet, "\n")
+cat("z.cs_never:  ", b$z.cs_never, "\n")
+cat("z.didm:      ", b$z.didm, "\n")
+cat("z.fect:      ", b$z.fect, "\n")
+
+cat("\n=== Normalizados (coef / reported_se) para Fig 4 ===\n")
+rep_se <- b$reported_se
+cat("reported:  ", b$reported / rep_se, "\n")
+cat("twfe:      ", b$twfe / rep_se, "\n")
+cat("iw (S&A):  ", b$iw / rep_se, "\n")
+cat("stack:     ", b$stack / rep_se, "\n")
+cat("cs_notyet: ", b$cs_notyet / rep_se, "\n")
+cat("cs_never:  ", b$cs_never / rep_se, "\n")
+cat("didm:      ", b$didm / rep_se, "\n")
+cat("fect:      ", b$fect / rep_se, "\n")

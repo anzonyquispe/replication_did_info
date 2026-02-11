@@ -1,0 +1,265 @@
+-----------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/log_esberg_stacked.txt
+  log type:  text
+ opened on:  10 Feb 2026, 18:53:50
+
+. do "C:/Users/Usuario/Downloads/dataverse_files/replication/replication/STATA/08_esberg_stacked.do"
+
+. /* Test: Solo Stacked DID para Esberg (datos mensuales) */
+. 
+. clear all
+
+. set more off
+
+. cap set maxvar 32000
+
+. 
+. global path "C:/Users/Usuario/Downloads/dataverse_files/replication/replication"
+
+. cd "$path"
+C:\Users\Usuario\Downloads\dataverse_files\replication\replication
+
+. 
+. use "STATA/data_esberg.dta", clear
+
+. 
+. * Preparar unit_num y time_num
+. cap confirm string variable actorid
+
+. if _rc == 0 {
+.     encode actorid, gen(unit_num)
+.     drop actorid
+. }
+
+. else {
+.     gen unit_num = actorid
+. }
+
+. 
+. cap confirm string variable months
+
+. if _rc == 0 {
+.     encode months, gen(time_num)
+.     drop months
+. }
+
+. else {
+.     gen time_num = months
+. }
+
+. 
+. local Y "perc_foreign_policy"
+
+. local D "tweeted_exile"
+
+. local controls "log_tweets"
+
+. 
+. * Preprocesamiento
+. bysort unit_num: egen treat_mean = mean(`D')
+
+. drop if treat_mean == 1
+(596 observations deleted)
+
+. drop treat_mean
+
+. 
+. gen _ts = time_num if `D' == 1
+(19,737 missing values generated)
+
+. bysort unit_num: egen FirstTreat = min(_ts)
+(15,947 missing values generated)
+
+. replace FirstTreat = 0 if missing(FirstTreat)
+(15,947 real changes made)
+
+. drop _ts
+
+. 
+. gen rel_time = time_num - FirstTreat if FirstTreat > 0
+(15,947 missing values generated)
+
+. gen treat = (FirstTreat > 0)
+
+. 
+. di "=== Obs: " _N " ==="
+=== Obs: 21895 ===
+
+. di "=== Comenzando Stacked DID ==="
+=== Comenzando Stacked DID ===
+
+. 
+. * STACKED DID
+. tempfile maindata
+
+. save `maindata'
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000001.tmp saved as .dta format
+
+. 
+. levelsof FirstTreat if FirstTreat > 0, local(cohorts)
+14 19 20 21 25 34 35 40 43 44 45 46 52 53 55 56 57 58 59 60 61 62 64 66 67 68 69 70 72 73 74 76 77 78 79 80 81 83 84
+
+. 
+. tempfile stacked
+
+. local first_stack = 1
+
+. 
+. foreach g of local cohorts {
+  2.     use `maindata', clear
+  3.     keep if FirstTreat == `g' | FirstTreat == 0
+  4.     gen stack = `g'
+  5. 
+.     if `first_stack' == 1 {
+  6.         save `stacked', replace
+  7.         local first_stack = 0
+  8.     }
+  9.     else {
+ 10.         append using `stacked'
+ 11.         save `stacked', replace
+ 12.     }
+ 13. }
+(5,859 observations deleted)
+(file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp not found)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,864 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,877 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,911 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,884 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,773 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,797 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,909 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,345 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,358 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,770 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,619 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,925 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,572 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,895 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,921 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,943 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,617 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,860 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,859 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,685 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,378 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,729 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,778 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,890 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,790 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+(5,908 observations deleted)
+file C:\Users\Usuario\AppData\Local\Temp\ST_1750_000002.tmp saved as .dta format
+
+. 
+. use `stacked', clear
+
+. di "=== Obs stacked: " _N " ==="
+=== Obs stacked: 627881 ===
+
+. 
+. egen st_unit = group(stack unit_num)
+
+. egen st_time = group(stack time_num)
+
+. 
+. reghdfe `Y' `D' `controls', absorb(st_unit st_time) cluster(st_unit)
+(dropped 351 singleton observations)
+(MWFE estimator converged in 6 iterations)
+
+HDFE Linear regression                            Number of obs   =    627,530
+Absorbing 2 HDFE groups                           F(   2,  10100) =     146.32
+Statistics robust to heteroskedasticity           Prob > F        =     0.0000
+                                                  R-squared       =     0.2069
+                                                  Adj R-squared   =     0.1894
+                                                  Within R-sq.    =     0.0026
+Number of clusters (st_unit) =     10,101         Root MSE        =     3.5807
+
+                            (Std. err. adjusted for 10,101 clusters in st_unit)
+-------------------------------------------------------------------------------
+              |               Robust
+perc_foreig~y | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+--------------+----------------------------------------------------------------
+tweeted_exile |   2.985907   .6428071     4.65   0.000     1.725877    4.245936
+   log_tweets |   .1244733    .007737    16.09   0.000     .1093072    .1396394
+        _cons |   1.188387    .032851    36.18   0.000     1.123992    1.252781
+-------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+     st_unit |     10101       10101           0    *|
+     st_time |      3471           1        3470     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. di ""
+
+
+. di "=== STACKED DID ==="
+=== STACKED DID ===
+
+. di "Estimate: " _b[`D']
+Estimate: 2.9859068
+
+. di "SE:       " _se[`D']
+SE:       .64280706
+
+. di "(R ref:    2.985907  SE: 0.642805)"
+(R ref:    2.985907  SE: 0.642805)
+
+. 
+end of do-file
+
+. cap log close _all

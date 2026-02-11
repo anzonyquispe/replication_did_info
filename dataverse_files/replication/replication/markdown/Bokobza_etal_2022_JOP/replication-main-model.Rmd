@@ -1,0 +1,454 @@
+---
+title: "Bokobza et al. (2022)"
+output:
+  pdf_document: 
+    latex_engine: xelatex
+  html_document:
+    df_print: paged
+toc: yes
+bibliography: ref_replication_papers.bib
+link-citations: yes
+---
+
+\newcommand{\red}[1]{\textcolor{red}{#1}}
+\newcommand{\blue}[1]{\textcolor{blue}{#1}}
+
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+knitr::opts_knit$set(root.dir = dirname(dirname(getwd())))
+```
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+set.seed(1346)
+source("code/supp_functions.R")
+source("code/supp_bacon.R")
+```
+
+```{r include = FALSE}
+knitr::opts_chunk$set(echo=FALSE)
+```
+
+## A First Look at Data
+
+The paper investigates the effects of failed coups on the purge of cabinet ministers in autocracies, using country-year level panel data between 1967 and 2016. One of the main findings of this paper (H1) is that "the yearly replacement rate in autocracies increases by 10 percentage points following a failed coup attempt" (p1447).
+
+\textbf{Model.} We focus on the "main model" of \textbf{Figure 2} in the paper (model 2 in Table A1 of the Appendix), which contains the highest point estimate and t-statistics among all models testing H1. In this "main model", The authors use a two-way fixed effects (TWFE) model and report robust standard errors clustered at the country level. In the Appendix of this paper, it should be noted that authors also use a lagged-dependent-variable model for robustness check.\footnote{We recognize that this article tests six different hypotheses. We focus on the first hypothesis for two reasons. First, the first hypothesis is tested using the country-level TSCS data with a TWFE model, which is consistent with our replication criteria. Second, while the remaining five hypotheses tested mainly through individual-level TSCS data are important, the equation (p.1445) used to test it is an interaction model, which is beyond the scope of our analysis.}
+
+
+```{=latex}
+\begin{table}[!ht]
+    \centering
+    \caption{Replication Summary}
+    \begin{tabular}{ll}
+    \hline\hline
+        Unit of analysis & Country $\times$ year \\ 
+        Treatment & Failed coup attempt \\ 
+        Outcome & Replacement rate of cabinet ministers \\ 
+        Treatment type & General \\ 
+        Outcome type & Continous \\ 
+        Fixed Effects & Unit+Time \\ \hline
+    \end{tabular}
+\end{table}
+```
+
+
+\textbf{Plotting treatment status.} First, we plot the treatment status in the data. In the figure below, each column represents a time period (a year) and each row represents a unit (a country). There is some missingness.
+
+
+```{r, bokobza1, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+#Model 3, Table 2
+df <- readRDS("rawdata//Bokobza_etal_2022_JOP.rds")
+y <- "replacement_rateadj_minister"
+d <- "coupattempt_whogov"
+unit <- "COUNTRY_ID"
+time <- "YEAR_DATA"
+f <- c("COUNTRY_ID", "YEAR_DATA")
+clust <- "COUNTRY_ID" 
+controls <- c("gdp_cap_pwt_ln_c", "pop_pwt_ln_c", "military_c_lag", "monarchy_c_lag", "party_c_lag")
+
+#View the outcome
+p.treatment <- panelview(Y=y, D=d, X=controls, index = f, data = df, xlab = "Time Period", ylab = "Unit", display.all = TRUE,gridOff = TRUE, by.timing = TRUE, cex.legend=5, axis.lab = "time", cex.main = 10, cex.lab = 5, axis.adjust = TRUE, axis.lab.gap = c(2,10))
+```
+
+\textbf{Plotting the outcome variable.} We plot the trajectory of the outcome variable for each country. The observations under treated status are marked in blue.
+
+```{r,bokobza2,warning=FALSE, results = "hide", message=FALSE, fig.height=5, fig.width=8, fig.align='center', cache=TRUE}
+#View the outcome
+p.outcome <- panelview(Y = y, D = d, X = controls, index = f, data = df, color = c( "blue", "gray60"), type="outcome", main="", xlab = "Time Period", 
+    ylab="Replacement rate", by.group =TRUE, 
+    cex.legend=3, cex.lab=3, cex.main.sub = 6)
+```
+
+## Point Estimates
+
+We first present the regression result following the authors' original specification. We then drop the always-treated units (there is none in this case) and apply two estimators: TWFE and imputation estimator (FEct). The point estimates and their 95\% CIs are shown in the figure below. Throughout the analysis, we use blue and black bars to represent confidence intervals (CIs) based on cluster-robust SEs and cluster-bootstrapped CIs, respectively. 
+
+\textit{Original Finding}
+
+```{r,bokobza3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=TRUE}
+sol <- feols(replacement_rateadj_minister~coupattempt_whogov + 
+               gdp_cap_pwt_ln_c  + pop_pwt_ln_c + military_c_lag + monarchy_c_lag + 
+               party_c_lag|COUNTRY_ID+YEAR_DATA,
+             data = df,cluster = "COUNTRY_ID")
+summary(sol)
+```
+
+```{r,bokobza3a,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=FALSE}
+est <- sol$coeftable[1,]
+est.out <- matrix(NA,nrow=1,ncol = 7)
+est.out[1,1] <- est[1]
+est.out[1,2] <- est[2]
+est.out[1,3] <- est[1] - 1.96*est[2]
+est.out[1,4] <- est[1] + 1.96*est[2]
+est.out[1,5] <- est.out[1,6] <- est.out[1,7] <- NA
+colnames(est.out) <- c("estimate","se","lb","ub","se.boot","lb.boot","ub.boot")
+report.est <- est.out
+```
+
+
+```{r,bokobza.pre.process,warning=FALSE,  message=FALSE, fig.height=4, fig.width=5, fig.align='center', cache=TRUE, results='hide'}
+data.use<-data.preprocess(data = df, Y = y, D = d, X = controls, 
+                          index = f, cluster = f[1])
+```
+
+```{r,bokobza.point.twfe1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est <- twfe.point.coef(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,bokobza.point.twfe2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.2 <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,bokobza.point.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est <- fect.coef(data=data.use, Y=y, D=d,X=controls,index = f)
+fect.point.est <- fect.point.est$point
+```
+
+```{r,bokobza.dynamic.pm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,results = "hide"}
+pm.result <- pm.coef(data = data.use, Y=y,D=d,X = controls, index = f,
+                     lag = 2, lead = 0)
+```
+
+
+```{r,bokobza.point.compare,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=6, fig.align='center'}
+output_list <- list(report.est, twfe.point.est,twfe.point.est.2,fect.point.est)
+name_list <- c("Reported","Replicated","TWFE","FEct")
+g <- point_compare(output_list,name_list,ylim = c(-0.5,0.5), xlim = c(0.5,4.5))
+```
+
+```{r,bokobza.point.compare.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+tosave <- g[['data']]
+save(tosave,file = "./output//estimates//bokobza.RData")
+```
+
+
+```{r,bokobza.twfe.LDV,warning=FALSE,  message=FALSE, cache=TRUE,eval=FALSE}
+twfe.point.est.LDV <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],LDV = 1)
+```
+
+```{r,bokobza.twfe.ULT,warning=FALSE,  message=FALSE, cache=TRUE,eval=FALSE}
+twfe.point.est.ULT <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],ULT = 1)
+```
+
+```{r,bokobza.fect.ULT,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center',eval=FALSE, cache=TRUE}
+fect.point.est.ULT <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,ULT = 1)
+fect.point.est.ULT <- fect.point.est.ULT$point
+```
+
+```{r,bokobza.fect.LDV,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center',eval=FALSE, cache=TRUE}
+fect.point.est.LDV <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,LDV = 1)
+fect.point.est.LDV <- fect.point.est.LDV$point
+```
+
+```{r,bokobza.point.compare2,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=6,eval=FALSE, fig.align='center'}
+output_list <- list(twfe.point.est.2, twfe.point.est.ULT,twfe.point.est.LDV,
+                    fect.point.est,fect.point.est.ULT,fect.point.est.LDV)
+name_list <- c("TWFE","TWFE+ULT","TWFE+LDV","FEct","FEct+ULT","FEct+LDV")
+g1 <- point_compare(output_list,name_list,ylim = c(-0.5,0.5), xlim = c(0.5,6.5))
+```
+
+```{r,bokobza.point.compare.save2,warning=FALSE,  message=FALSE, fig.height=2.5,eval=FALSE, fig.width=4.5, fig.align='center'}
+tosave1 <- g1[['data']]
+save(tosave1,file = "./output//estimates//bokobza_1.RData")
+```
+
+
+## Dynamic Treatment Effects
+
+We then move onto estimating dynamic treatment effects (DTEs) and obtaining the following DTE/event-study plots. We use two estimators, TWFE and FEct. The results are shown below.
+
+```{r,bokobza.dynamic.twfe,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.result <- twfe.dynamic.coef(data = data.use, Y=y,D=d,X = controls, 
+                                 index = f,cluster = f[1])
+```
+
+
+```{r,bokobza.dynamic.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.result <- fect.coef(data = data.use, Y=y,D=d,
+                         X = controls, index = f)
+```
+
+
+```{r,bokobza.dynamic.balance,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.balance <- fect.balance.coef(data = data.use, Y=y,D=d,X = controls, index = f,lag = 2, lead = 0)
+```
+
+```{r,bokobza.dynamic.plot,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe <- get_plot(twfe.result,xlim = c(-14,3),ylim = c(-0.5,0.5),main = "TWFE")
+p.fect <- get_plot(fect.result$dynamic,xlim = c(-14,3),ylim = c(-0.5,0.5),main = "FEct")
+p.pm <- get_plot(pm.result$dynamic,xlim = c(-3,3),ylim = c(-0.5,0.5),main = "PanelMatch")
+p.balance <- get_plot(fect.balance$dynamic,xlim = c(-3,3),ylim = c(-0.5,0.5),main = "FEct (Balanced Subsample)")
+```
+
+```{r,bokobza.dynamic.fig1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe
+p.fect
+```
+
+TWFE and FEct are broadly consistent with each other. The estimated DTE are positive on all two post-treatment periods in the plot.
+
+
+\textbf{DTE of a Balanced Subsample}
+
+We also estimate the DTE using PanelMatch (lead $=1$ and lag $=2$ ). This method estimates treatment effects only for treated units with complete post-treatment (lead) and pre-treatment (lag) periods surrounding the treatment. Note that PanelMatch focuses on a subgroup of treated units and does not incorporate time-varying covariates into the outcome model. Therefore, its estimated treatment effect is not directly comparable to other HTE-robust estimators.
+
+```{r,bokobza.dynamic.balance.1,warning=FALSE,  message=FALSE, fig.height=3, fig.width=3,eval=FALSE, fig.align='center'}
+output_list <- list(pm.result$point,fect.balance$point)
+name_list <- c("PanelMatch","Balanced  \nFEct")
+g.balance <- point_compare(output_list,name_list,ylim = c(-0.5,0.5),xlim = c(0.5,2.5),color_use = 'black')
+```
+
+```{r,bokobza.point.compare.save3,warning=FALSE,  message=FALSE, fig.height=2.5,eval=FALSE, fig.width=4.5, fig.align='center'}
+tosave2 <- g.balance[['data']]
+save(tosave2,file = "./output//estimates//bokobza_2.RData")
+```
+
+
+```{r,bokobza.dynamic.fig2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+p.pm
+```
+
+The PanelMatch estimate is different from the FEct estimate on a balanced subsample.
+
+## Diagnostic Tests
+
+Based on FEct, we conduct several diagnostic tests, including testing for (no) pre-trend, a placebo test for (no) anticipation effects, and a test for (no) carryover effects. 
+
+```{r,bokobza.dynamic.placebo,warning=FALSE,  message=FALSE, cache=TRUE}
+out.fect <- fect.result$out
+out.fect.placebo <- fect(data = data.use, Y = y, 
+                         D = d, X = controls, index = f, placeboTest = T, placebo.period = c(-2,0), se = 1)
+```
+
+```{r,bokobza.dynamic.carryover,warning=FALSE,  message=FALSE, cache=TRUE}
+out.fect.carryover <- fect(data = data.use, Y = y, D = d, X = controls, index = f, carryoverTest = T, 
+                           carryover.period = c(1,2), se = 1)
+```
+
+
+```{r,bokobza.dynamic.carryover.all,warning=FALSE,  message=FALSE, cache=TRUE}
+out.fect.carryover.all <- fect(data = data.use, Y = y, D = d, 
+                           X = controls, index = f, 
+                           carryoverTest = T, carryover.period = c(1,999), se = 1)
+out.carryover.all <- out.fect.carryover.all$est.avg
+save(out.carryover.all,file = "./output//estimates//bokobza_carryoverall.RData")
+```
+
+
+
+```{r,bokobza.dynamic.carryover.compare,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+g.fect <- plot(out.fect,stats = "none",ylim = c(-0.5,0.5),xlim = c(-14,3), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5)
+g.fect.exit <- plot(out.fect,stats = "none",ylim = c(-0.5,0.5), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5, type = 'exit')
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = c(-0.5,0.5),xlim = c(-14,3), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.8, cex.axis = 0.5)
+g.carryover <- plot(out.fect.carryover,stats = "none",ylim = c(-0.5,0.5), ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.8, cex.axis = 0.5)
+g.placebo
+g.carryover
+```
+
+```{r,bokobza.dynamic.carryover.compare2,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+g.fect <- plot(out.fect,ylim = c(-0.5,0.5),xlim = c(-14,3), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",stats = "none",stats.labs = "p-value",cex.text = 1.6,pre.periods = c(-14,0))
+g.fect.exit <- plot(out.fect,stats = "none",ylim = c(-0.5,0.5), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "", type = 'exit')
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = c(-0.5,0.5),xlim = c(-14,3), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "")
+g.carryover <- plot(out.fect.carryover,stats = "none",ylim = c(-0.5,0.5), ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "")
+```
+
+```{r,bokobza.dynamic.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+index <- "bokobza"
+try(ggsave(p.treatment,filename = paste0("graphs/panelview_treatment/",index,"_pv_tr.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.outcome,filename = paste0("graphs/panelview_outcome/",index,"_pv_outcome.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.twfe,filename = paste0("graphs/twfe/",index,"_twfe.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.fect,filename = paste0("graphs/fect/",index,"_fect.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect,filename = paste0("graphs/fect_entry/",index,"_fect_entry.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.fect.exit,filename = paste0("graphs/fect_exit/",index,"_fect_exit.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.placebo,filename = paste0("graphs/placebo/",index,"_placebo.png"),width = 5,height = 5),silent = T)
+try(ggsave(g.carryover,filename = paste0("graphs/carryover/",index,"_carryover.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.balance,filename = paste0("graphs/fect_balance/",index,"_fect_balance.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.pm,filename = paste0("graphs/panelmatch/",index,"_pm.png"),width = 5,height = 5),silent = T)
+
+try(ggsave(p.sa,filename = paste0("graphs/iw/",index,"_iw.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.stack,filename = paste0("graphs/stack/",index,"_stack.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.cs.1,filename = paste0("graphs/cs_notyet/",index,"_cs1.png"),width = 5,height = 5),silent = T)
+try(ggsave(p.cs.2,filename = paste0("graphs/cs_never/",index,"_cs2.png"),width = 5,height = 5),silent = T)
+try(ggsave(bacon_plot,filename = paste0("graphs/bacon/",index,"_bacon.png"),width = 5,height = 5),silent = T)
+```
+
+```{r,bokobza.save4,warning=FALSE,  message=FALSE, cache=TRUE}
+df <- df[complete.cases(df[,c(d,f,y,controls)]),]
+unit.mean <- aggregate(df[,d], list(df[,unit]), FUN=mean) 
+n.unit <- dim(unit.mean)[1]
+n.control <- sum(unit.mean[,2]==0)
+n.always <- sum(unit.mean[,2]==1)
+n.obs <- dim(df)[1]
+obs.always <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==1),1]),])[1]
+obs.control <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==0),1]),])[1]
+
+output4 <-  c(out.fect.carryover$est.avg[1,c(1,2)],out.fect.placebo$est.avg[1,c(1,2)],n.unit,n.control,n.always,n.obs,obs.control,obs.always)
+names(output4) <- c("carryover.att","carryover.att.se","placebo.att","placebo.att.se","num.unit","unit.purecontrol","unit.always","num.obs","obs.purecontrol","obs.always")
+save(output4,file = "./output//estimates//bokobza_4.RData")
+```
+
+
+\textbf{Test Statistics}
+
+```{r,bokobza.test,warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+test.out <- rbind(round((plot(out.fect, stats = c("F.p"), pre.periods = c(-14,0), return.test = TRUE))$test.out$f.p, digits = 3), 
+                  round(plot(out.fect, stats = "equiv.p", type = "equiv", pre.periods = c(-14,0), 
+                       return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(plot(out.fect, stats = "equiv.p", type = "equiv", pre.periods = c(-14,0), 
+                       tost.threshold = abs(out.fect$att.avg), return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(out.fect.placebo$test.out$placebo.p, digits = 3),
+                  round(out.fect.carryover$test.out$carryover.p, digits = 3))
+rownames(test.out) <- c("F test", "Equivalence test (default)","Equivalence test (threshold=ATT)", "Placebo test", "Carryover effect test")
+colnames(test.out)<-c("p-value")
+print(test.out, digits = 3)
+save(test.out,file = paste0("output/tests/",index,"_test.RData"))
+```
+
+
+
+We find some evidence for a potential violation of parallel trend assumption and no-anticipation assumption with the $F$ test and the placebo test. The equivalence test also fails to reject the null that the residual averages in pre-treatment periods exceed the estimated ATT possibly due to limited power. We find no evidence for a potential violation of the no-carryover-effect assumption.
+
+
+## Sensitivity Analysis
+
+After excluding three pre-treatment periods, the estimated ATT derived from the FEct estimator remains significant. We assess the robustness of this significant ATT using the method proposed by Rambachan and Roth (2022). Specifically, we utilize the three placebo periods to establish the baseline deviation from the PT assumption observed during the pre-treatment periods. The breaking value for a significant effect is determined to be $\bar{M} = 0$. In other words, we cannot reject null after debiasing using the estimate in the last placebo period. The robust confidence sets are painted in green.
+
+We further evaluate the robustness of the estimated DTE under $\bar{M}=$ 0.5 . The period-wise robust confidence sets for the DTE, accounting for PT deviations up to 0.5 times the maximum observed deviation in the placebo periods, are depicted in pink.
+
+```{r, bokobza.placebo.0,warning=FALSE, message=FALSE,cache=TRUE}
+out.fect.placebo <- fect(data = df, Y = y, D = d, 
+                         X = controls, 
+                         index = f, placeboTest = T, placebo.period = c(-2,0), se = 1)
+```
+
+
+```{r,bokobza.placebo.honest,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+T.post <- 2
+index.use <- which(rownames(out.fect.placebo$est.att) %in% as.character(c(-2:T.post)))
+beta.hat.p<- out.fect.placebo$est.att[index.use,1]
+
+vcov.hat.p <- out.fect.placebo$att.vcov[index.use,index.use]
+count <- out.fect.placebo$count[which(rownames(out.fect.placebo$est.att) %in% as.character(c(1:T.post)))]
+
+honest.result.p <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                             sigma = vcov.hat.p,
+                                                             numPrePeriods = 3,
+                                                             numPostPeriods = T.post,
+                                                             l_vec = count/sum(count),
+                                                             Mbarvec = seq(0,0.1,by=0.025)) 
+
+originalResults.p <- constructOriginalCS(betahat = beta.hat.p,
+                                       sigma = vcov.hat.p,
+                                       numPrePeriods = 3,
+                                       numPostPeriods = T.post,
+                                       l_vec = count/sum(count))
+
+```
+
+```{r,bokobza.placebo.honest.att1,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+honest.result.att1.p <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                                  sigma = vcov.hat.p,
+                                                                  numPrePeriods = 3,
+                                                                  numPostPeriods = T.post,
+                                                                  l_vec = count/sum(count),
+                                                                  Mbarvec = c(0,0.25,0.5,1)) 
+out.save.att1.p <- c(honest.result.att1.p$lb,honest.result.att1.p$ub)
+
+save(out.save.att1.p,file = paste0("output/honests/",index,"_honest_p.RData"))
+
+
+```
+
+
+
+```{r,bokobza.placebo.honest.save, warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+p.honest <- HonestDiDFEct::createSensitivityPlot_relativeMagnitudes(honest.result.p, originalResults.p)
+p.honest
+
+try(ggsave(p.honest,filename = paste0("graphs/honest_fect_placebo/",index,"_honest.png"),width = 5,height = 3),silent = T)
+```
+
+
+```{r,bokobza.placebo.honest.gap,   fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+dte_base <- rep(0,T.post)
+dte_output <- cbind.data.frame(lb = c(), 
+                               ub = c(), 
+                               method = c(), 
+                               Delta = c(), 
+                               Mbar = c(),
+                               post = c())
+
+for(t.post in c(1:T.post)){
+  dte_l <- dte_base
+  
+  dte_l[t.post] <- 1
+  honest.dte <- HonestDiDFEct::createSensitivityResults_relativeMagnitudes(betahat = beta.hat.p,
+                                                            sigma = vcov.hat.p,
+                                                            numPrePeriods = 3,
+                                                            numPostPeriods = T.post,
+                                                            l_vec = dte_l,
+                                                            Mbarvec = c(0,0.25,0.5))
+  
+  honest.dte <- as.data.frame(honest.dte)
+  honest.dte$post <- t.post
+  dte_output <- rbind(dte_output,honest.dte)
+}
+
+```
+
+```{r,bokobza.placebo.honest.gap.p, warning=FALSE,  fig.height=4, fig.width=8, fig.align='center'}
+fect.output.p <- as.data.frame(out.fect.placebo$est.att)
+fect.output.p$Time <- as.numeric(rownames(fect.output.p))
+
+p.placebo.honest <- esplot(fect.output.p,Period = 'Time',Estimate = 'ATT', main = "",
+                        SE = 'S.E.',CI.lower = "CI.lower", ylab = "Coefficients and 95% CI",
+                        CI.upper = 'CI.upper',xlim = c(-14,3),ylim = c(-0.5,0.7),Count = 'count',show.count = TRUE)
+dte_output <- as.data.frame(dte_output)
+
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=post+0.1,ymin=lb,ymax=ub),data = dte_output[which(dte_output$Mbar==0.5),],color = 'maroon1',linewidth = 0.8)
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=post+0.1,ymin=lb,ymax=ub),data = dte_output[which(dte_output$Mbar==0),],color = '#228B22',linewidth =0.8)
+p.placebo.honest <- p.placebo.honest + geom_linerange(aes(x=Time,ymin=CI.lower,ymax=CI.upper),data = fect.output.p[which(fect.output.p$Time%in%c(-2:0)),],color = 'blue',linewidth = 0.8)
+
+p.placebo.honest
+
+try(ggsave(p.placebo.honest,filename = paste0("graphs/honest_fect_placebo_gap/",index,"_honest_placebo.png"),width = 5,height = 5),silent = T)
+```
+
+
+
+
+
+
+## Summary
+
+Overall, the main result of the chosen model remain statistically significantly at the 5% level when the imputation estimator is applied. We find some evidence of potential PT violations or anticipation effects, as indicated by the $F$ test and placebo test. The sensitivity analysis shows that we cannot reject the null hypothesis that the ATT differs from zero under mild PT violations benchmarked against the pre-treatment placebo estimates.
+
+
+\newpage
+
+
+
+
+

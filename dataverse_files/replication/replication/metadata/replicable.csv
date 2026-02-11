@@ -1,0 +1,15 @@
+year,condition,num,rate
+2017,success,2,100%
+2018,success,9,100%
+2019,success,1,50%
+2020,success,6,75%
+2021,success,7,50%
+2022,success,12,71%
+2023,success,12,100%
+2017,fail,0,0%
+2018,fail,0,0%
+2019,fail,1,50%
+2020,fail,2,25%
+2021,fail,7,50%
+2022,fail,5,29%
+2023,fail,0,0%

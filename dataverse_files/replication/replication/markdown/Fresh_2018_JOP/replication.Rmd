@@ -1,0 +1,319 @@
+---
+title: "Fresh (2018)"
+output:
+  pdf_document: 
+    latex_engine: xelatex
+  html_document:
+    df_print: paged
+toc: yes
+bibliography: ref_replication_papers.bib
+link-citations: yes
+---
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+knitr::opts_knit$set(root.dir = dirname(dirname(getwd())))
+```
+
+```{r, echo=FALSE, results= "hide", warning=FALSE, message=FALSE}
+set.seed(1346)
+source("code//supp_functions.R")
+source("code/supp_bacon.R")
+```
+
+```{r include = FALSE}
+knitr::opts_chunk$set(echo=FALSE)
+```
+
+## Summary
+
+The paper investigates the effects of Section 5 of the 1965 Voting Rights Act (VRA) on black voter registration, using county-year level panel data from North Carolina, between 1958 and 1993. One of the main findings of this paper is that ``Black voter registration rates increased (statistically significantly) in response to Section 5 coverage" (p715).
+
+\textbf{Model.} We focus on \textbf{Model 1 of Table 1} in the paper. The authors use a two-way fixed effects (TWFE) model and report robust standard errors clustered at the unit level. 
+
+
+
+```{=latex}
+\begin{table}[!ht]
+    \centering
+    \begin{tabular}{ll}
+    \hline\hline
+        Replication Summary &  \\\hline
+        Unit of analysis & County $\times$ year \\ 
+        Treatment & 1965 Voting Rights Act \\ 
+        Outcome & Black voter registration \\ 
+        Treatment type & Classic \\ 
+        Outcome type & Continous \\ 
+        Fixed Effects & Unit+Time \\ \hline
+    \end{tabular}
+\end{table}
+```
+
+
+
+\textbf{Plotting treatment status.} First, we plot the treatment status in the data. In the figure below, each column represents a time period (a year) and each row represents a unit (a county).
+
+
+```{r, Fresh1, warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+df <- readRDS("rawdata//Fresh_2018_JOP.rds")
+
+y<-"p_vreg_bnw"
+d<-"post_x_covered"
+unit <- "county_id"
+time <- "year"
+f<-c("county_id", "year")
+clust <- "county_id"
+controls <- c()
+#View the outcome
+df[[time]] <- as.numeric(factor(df[[time]]))
+g.treatment <- panelview(Y=y, D=d, X=controls, index = f, data = df, xlab = "Time Period", ylab = "Unit", axis.lab = "time", display.all = TRUE,
+          gridOff = TRUE, by.timing = TRUE, cex.legend=5, cex.axis= 5, cex.main = 10, cex.lab = 5)
+```
+
+
+\textbf{Plotting the outcome variable.} We plot the trajectory of the outcome variable for each county. The control units are represented in gray. We highlight the observations of treated units under untreated and treated status using light blue and deep blue, respectively.
+
+
+```{r,Fresh2,warning=FALSE, results = "hide", message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+#View the outcome
+g.outcome <- panelview(Y=y, D=d, X=controls, index=f, data=df, type="outcome", main="", 
+          ylab="Black voter registration", by.cohort = FALSE, 
+          cex.legend=3, cex.lab=3, cex.main.sub = 6)
+```
+
+## Point Estimates
+
+We first present the regression result following the authors' original specification. We then drop the always-treated units (there is none in this data) and apply two estimators: TWFE and imputation method (FEct). The point estimates and their 95\% CIs are shown in the figure below. Throughout the analysis, we use blue and black bars to represent confidence intervals (CIs) based on cluster-robust SEs and cluster-bootstrapped CIs, respectively.
+
+\textit{Original Finding}
+
+```{r,Fresh3,warning=FALSE,  message=FALSE, fig.height=4, fig.width=6, fig.align='center', cache=TRUE,echo=TRUE}
+sol <- feols(p_vreg_bnw~post_x_covered|county_id+year,data = df,cluster = "county_id")
+summary(sol)
+```
+
+```{r,Fresh3.output,warning=FALSE,  message=FALSE, fig.height=4, fig.width=3, fig.align='center', cache=TRUE, echo=FALSE}
+est <- sol$coeftable[1,]
+est.out <- matrix(NA,nrow=1,ncol = 7)
+est.out[1,1] <- est[1]
+est.out[1,2] <- est[2]
+est.out[1,3] <- est[1] - 1.96*est[2]
+est.out[1,4] <- est[1] + 1.96*est[2]
+est.out[1,5] <- est.out[1,6] <- est.out[1,7] <- NA
+colnames(est.out) <- c("estimate","se","lb","ub","se.boot","lb.boot","ub.boot")
+report.est <- est.out
+```
+
+
+```{r,Fresh.pre.process,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', results='hide'}
+data.use <- data.preprocess(data=df,Y=y,D=d,X=controls,index = f, 
+                            cluster = f[1])
+```
+
+```{r,Fresh.point.twfe1,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est <- twfe.point.coef(data=df,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+```{r,Fresh.point.twfe2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.point.est.2 <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,index = f, cluster = f[1])
+```
+
+
+```{r,Fresh.point.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.point.est <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f)
+fect.point.est <- fect.point.est$point
+```
+
+```{r,Fresh.point.compare,warning=FALSE,  message=FALSE, fig.height=3, fig.width=6, fig.align='center'}
+output_list <- list(report.est,twfe.point.est,twfe.point.est.2,fect.point.est)
+name_list <- c("Reported","Replicated","TWFE","FEct")
+g <- point_compare(output_list,name_list, ylim = c(-0.1,0.45), xlim = c(0.5,4.5))
+```
+
+```{r,Fresh.point.compare.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+tosave <- g[['data']]
+save(tosave,file = "./output//estimates//Fresh.RData")
+```
+
+The TWFE and FEct estimator are consistent with each other. The estimated ATT are statistically significant when cluster-robust SEs or cluster-bootstrap SEs are being used. 
+
+```{r,Fresh.twfe.LDV,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,eval=FALSE}
+twfe.point.est.LDV <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],LDV = 1)
+```
+
+```{r,Fresh.twfe.ULT,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,eval=FALSE}
+twfe.point.est.ULT <- twfe.point.coef(data=data.use,Y=y,D=d,X=controls,
+                                      index = f, cluster = f[1],ULT = 1)
+```
+
+```{r,Fresh.fect.LDV,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,eval=FALSE}
+fect.point.est.LDV <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,LDV = 1)
+fect.point.est.LDV <- fect.point.est.LDV$point
+```
+
+
+```{r,Fresh.fect.ULT,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,eval=FALSE}
+fect.point.est.ULT <- fect.coef(data=data.use,Y=y,D=d,X=controls,index = f,ULT = 1)
+fect.point.est.ULT <- fect.point.est.ULT$point
+```
+
+```{r,Fresh.point.compare2,warning=FALSE,  message=FALSE, fig.height=3, fig.width=6, fig.align='center',eval=FALSE}
+output_list <- list(twfe.point.est.2,twfe.point.est.ULT,twfe.point.est.LDV,
+                    fect.point.est,fect.point.est.ULT,fect.point.est.LDV)
+name_list <- c("TWFE","TWFE+ULT","TWFE+LDV",
+               "FEct","FEct+ULT","FEct+LDV")
+g1 <- point_compare(output_list,name_list, xlim = c(0.5,6.5))
+```
+
+```{r,Fresh.point.compare.save1,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center',eval=FALSE}
+tosave1 <- g1[['data']]
+save(tosave1,file = "./output//estimates//Fresh_1.RData")
+```
+
+
+
+## Dynamic Treatment Effects
+
+We then move onto estimating dynamic treatment effects (DTEs) and obtaining the following DTE/event-study plots. We use two estimators, TWFE and FEct. 
+
+```{r,Fresh.dynamic.twfe,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+twfe.result <- twfe.dynamic.coef(data = data.use, Y=y,D=d,
+                                 X = controls, index = f,cluster = f[1])
+```
+
+
+```{r,Fresh.dynamic.fect,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.result <- fect.coef(data = data.use, Y=y,
+                         D=d,X = controls, index = f)
+```
+
+```{r,Fresh.dynamic.pm,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE,results = "hide"}
+pm.result <- pm.coef(data = data.use, Y=y,D=d,X = controls, index = f,
+                     lag = 2, lead = 6)
+```
+
+```{r,Fresh.dynamic.balance,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+fect.balance <- fect.balance.coef(data = data.use, Y=y,D=d,X = controls, index = f,lag = 2, lead = 6)
+```
+
+```{r,Fresh.dynamic.plot,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+xlim <- c(-2,15)
+ylim <- c(-0.35, 0.8)
+p.twfe <- get_plot(twfe.result,xlim = xlim,ylim = ylim,main = "TWFE")
+p.fect <- get_plot(fect.result$dynamic,xlim = xlim,ylim = ylim,main = "FEct")
+p.pm <- get_plot(pm.result$dynamic,xlim = c(-3,6),ylim = ylim,main = "PanelMatch")
+p.balance <- get_plot(fect.balance$dynamic,xlim = c(-3,6),ylim = ylim,main = "Fect (Balance)")
+```
+
+```{r,Fresh.dynamic.plot2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+p.twfe
+p.fect
+```
+
+TWFE and FEct estimates are broadly consistent with each other. The estimated DTEs are positive on post-treatment periods. The number of pre-treatment periods is small, therefore, it is hard to tell if there exists some pre-trends.
+
+
+
+\textbf{DTE of a Balanced Subsample}
+
+We also estimate the DTE using PanelMatch (lead $=6$ and lag $=2$ ). This method estimates treatment effects only for treated units with complete post-treatment (lead) and pre-treatment (lag) periods surrounding the treatment. Note that PanelMatch focuses on a subgroup of treated units and does not incorporate time-varying covariates into the outcome model. Therefore, its estimated treatment effect is not directly comparable to other HTE-robust estimators.
+
+
+```{r,Fresh.dynamic.balance.11,warning=FALSE,  message=FALSE, fig.height=3, fig.width=3, fig.align='center',eval=FALSE}
+output_list <- list(pm.result$point,fect.balance$point)
+name_list <- c("PanelMatch","Balanced  \nFEct")
+g.balance <- point_compare(output_list,name_list,xlim = c(0.5,2.5),color_use = 'black',ylim = c(-0.01,0.6))
+```
+
+```{r,Fresh.point.compare.save3,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center',eval=FALSE}
+tosave2 <- g.balance[['data']]
+save(tosave2,file = "./output//estimates//Fresh_2.RData")
+```
+
+```{r,Fresh.dynamic.balance.2,warning=FALSE,  message=FALSE, fig.height=4, fig.width=4, fig.align='center'}
+p.pm
+```
+
+## Diagnostic Tests
+
+Based on FEct, we conduct several diagnostic tests, including testing for (no) pre-trend and a placebo test for (no) anticipation effects.
+
+
+```{r,Fresh.dynamic.placebo,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center', cache=TRUE}
+out.fect <- fect.result$out
+out.fect.placebo <- fect(data = data.use, Y = y, D = d, 
+                         X = controls, index = f, placeboTest = T, placebo.period = c(0), se = 1)
+```
+
+```{r,Fresh.dynamic.placebo.compare,warning=FALSE,  message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+ylim <- c(-0.35, 0.8)
+g.fect <- plot(out.fect,ylim =  ylim , ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5)
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = ylim, ylab = "Coefficients and 95% CI", cex.main = 0.8, cex.lab = 0.5, cex.axis = 0.5)
+g.placebo
+```
+
+```{r,Fresh.dynamic.placebo.compare2,warning=FALSE,  message=FALSE, fig.height=6, fig.width=12, fig.align='center'}
+ylim <- c(-0.35, 0.8)
+g.fect <- plot(out.fect,ylim =  ylim , ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "",stats = "none",stats.labs = "p-value",cex.text = 1.6,pre.periods = c(-2,0))
+g.placebo <- plot(out.fect.placebo,stats = "none",ylim = ylim, ylab = "Coefficients and 95% CI", cex.main = 0.1, main = "")
+```
+
+
+```{r,Fresh.dynamic.save,warning=FALSE,  message=FALSE, fig.height=2.5, fig.width=4.5, fig.align='center'}
+index <- "Fresh"
+size <- 5
+try(ggsave(p.treatment,filename = paste0("graphs/panelview_treatment/",index,"_pv_tr.png"),width = size,height = size),silent = T)
+try(ggsave(p.outcome,filename = paste0("graphs/panelview_outcome/",index,"_pv_outcome.png"),width = size,height = size),silent = T)
+try(ggsave(p.twfe,filename = paste0("graphs/twfe/",index,"_twfe.png"),width = size,height = size),silent = T)
+try(ggsave(p.fect,filename = paste0("graphs/fect/",index,"_fect.png"),width = size,height = size),silent = T)
+try(ggsave(g.fect,filename = paste0("graphs/fect_entry/",index,"_fect_entry.png"),width = size,height = size),silent = T)
+try(ggsave(g.fect.exit,filename = paste0("graphs/fect_exit/",index,"_fect_exit.png"),width = size,height = size),silent = T)
+try(ggsave(g.placebo,filename = paste0("graphs/placebo/",index,"_placebo.png"),width = size,height = size),silent = T)
+try(ggsave(p.balance,filename = paste0("graphs/fect_balance/",index,"_fect_balance.png"),width = size,height = size),silent = T)
+try(ggsave(p.pm,filename = paste0("graphs/panelmatch/",index,"_pm.png"),width = size,height = size),silent = T)
+
+```
+
+```{r,Fresh.save4,warning=FALSE,  message=FALSE, cache=TRUE}
+df <- df[complete.cases(df[,c(d,f,y,controls)]),]
+unit.mean <- aggregate(df[,d], list(df[,unit]), FUN=mean) 
+n.unit <- dim(unit.mean)[1]
+n.control <- sum(unit.mean[,2]==0)
+n.always <- sum(unit.mean[,2]==1)
+n.obs <- dim(df)[1]
+obs.always <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==1),1]),])[1]
+obs.control <- dim(df[which(df[,unit]%in%unit.mean[which(unit.mean[,2]==0),1]),])[1]
+
+output4 <-  c(out.fect.placebo$est.avg[1,c(1,2)],n.unit,n.control,n.always,n.obs,obs.control,obs.always)
+names(output4) <- c("placebo.att","placebo.att.se","num.unit","unit.purecontrol","unit.always","num.obs","obs.purecontrol","obs.always")
+save(output4,file = "./output//estimates//Fresh_4.RData")
+```
+
+
+
+\textbf{Test Statistics}
+
+```{r,Fresh.test,warning=FALSE,message=FALSE, fig.height=4, fig.width=8, fig.align='center'}
+test.out <- rbind(round((plot(out.fect, stats = c("F.p"), pre.periods = c(-2,0), return.test = TRUE))$test.out$f.p, digits = 3), 
+                  round(plot(out.fect, stats = "equiv.p", type = "equiv", pre.periods = c(-2,0),
+                       return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(plot(out.fect, stats = "equiv.p", type = "equiv", pre.periods = c(-2,0),
+                       tost.threshold = out.fect$att.avg, return.test = TRUE)$test.out$tost.equiv.p,3),
+                  round(out.fect.placebo$test.out$placebo.p, digits = 3),
+                  NA)
+rownames(test.out) <- c("F test", "Equivalence test (default)","Equivalence test (threshold=ATT)", "Placebo test", "Carryover effect test")
+colnames(test.out)<-c("p-value")
+save(test.out,file = paste0("output/tests/",index,"_test.RData"))
+print(test.out, digits = 3)
+```
+
+Due to the small number of pre-treatment periods, we find little evidence for potential violations of the parallel trends (PT) assumption. The equivalence test can reject the null that the residuals in pre-treatment periods exceed the estimated ATT.
+
+
+
+
+## Summary
+
+Overall, the main result of the chosen model appears to be robust to the imputation estimator, FEct. We find little evidence for violations of the PT given the short pre-treatment periods. However, the limited number of pre-treatment periods restricts further investigation into the robustness of the results using placebo tests or sensitivity analyses.
+
+
